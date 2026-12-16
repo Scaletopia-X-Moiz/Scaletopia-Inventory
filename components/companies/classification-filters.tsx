@@ -5,6 +5,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { FilterChipGroup, type ChipOption } from "@/components/companies/filter-chip-group";
 import { FilterPopover } from "@/components/shared/filter-popover";
 import { CLS_CONF_PARAM, CLS_PARAM_PREFIX, type ClassificationField } from "@/lib/data/classification-shared";
+import { SingleSelectGroup } from "@/components/people/single-select-group";
 import { US_STATES } from "@/lib/data/state";
 import type { ClientOption } from "@/lib/data/clients";
 
@@ -24,6 +25,7 @@ export function ClassificationFilters({ clientOptions }: { clientOptions: Client
   const [registry, setRegistry] = useState<ClassificationField[]>(registryCache ?? []);
   const [facets, setFacets] = useState<Facets>({});
   const [loading, setLoading] = useState(true);
+  const [versions, setVersions] = useState<{ id: string; count: number }[]>([]);
 
   useEffect(() => {
     if (registryCache) return;
@@ -33,6 +35,13 @@ export function ClassificationFilters({ clientOptions }: { clientOptions: Client
         registryCache = r;
         setRegistry(r);
       })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/companies/pipeline-versions")
+      .then((r) => r.json())
+      .then(setVersions)
       .catch(() => {});
   }, []);
 
@@ -113,6 +122,46 @@ export function ClassificationFilters({ clientOptions }: { clientOptions: Client
               className="w-20 rounded border border-rule bg-card px-2 py-1 text-xs text-ink outline-none"
             />
           </label>
+        </div>
+      </FilterPopover>
+
+      <FilterPopover
+        label="Enriched"
+        count={(searchParams.get("enriched") ? 1 : 0) + (searchParams.get("enrichedFrom") || searchParams.get("enrichedTo") ? 1 : 0) + count("pipelineVersion")}
+      >
+        <div className="flex w-72 flex-col gap-4 text-xs text-ink-mute">
+          <SingleSelectGroup
+            title="Enriched"
+            value={searchParams.get("enriched") ?? "any"}
+            onChange={(id) => navigate((p) => (id === "any" ? p.delete("enriched") : p.set("enriched", id)))}
+            options={[
+              { id: "any", label: "Any" },
+              { id: "yes", label: "Yes" },
+              { id: "no", label: "No" },
+            ]}
+          />
+          <div>
+            <p className="mb-2 font-medium">Enriched at</p>
+            <div className="flex items-center gap-2">
+              {(["enrichedFrom", "enrichedTo"] as const).map((param, i) => (
+                <label key={param} className="flex items-center gap-1">
+                  {i === 0 ? "From" : "To"}
+                  <input
+                    type="date"
+                    value={searchParams.get(param) ?? ""}
+                    onChange={(e) => navigate((p) => (e.target.value ? p.set(param, e.target.value) : p.delete(param)))}
+                    className="rounded border border-rule bg-card px-1.5 py-1 text-xs text-ink outline-none"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+          <FilterChipGroup
+            title="Pipeline version"
+            options={versions.map((v) => ({ id: v.id, label: v.id, count: v.count }))}
+            selected={searchParams.getAll("pipelineVersion")}
+            onToggle={(id) => toggle("pipelineVersion", "pipelineVersion_exclude", id)}
+          />
         </div>
       </FilterPopover>
 

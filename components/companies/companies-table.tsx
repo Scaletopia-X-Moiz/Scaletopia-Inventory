@@ -40,6 +40,9 @@ const HEADERS = [
   "Location",
   "Source",
   "Last Updated",
+  "Enriched",
+  "Enriched at",
+  "Pipeline version",
 ];
 
 export function CompaniesTable({
@@ -60,7 +63,7 @@ export function CompaniesTable({
   return (
     <ScrollableTable>
       <Tooltip.Provider delayDuration={200}>
-      <table className="w-full min-w-[1340px] border-collapse text-sm">
+      <table className="w-full min-w-[1640px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-rule bg-card">
             {HEADERS.map((h) => (
@@ -183,6 +186,11 @@ export function CompaniesTable({
               <CompanyCell href={`/companies/${row.id}`} mono>
                 {formatLastUpdated(row.lastUpdated)}
               </CompanyCell>
+              <CompanyCell href={`/companies/${row.id}`}>{row.enriched ? "Yes" : "No"}</CompanyCell>
+              <CompanyCell href={`/companies/${row.id}`} mono>
+                {formatLastUpdated(row.enrichedAt)}
+              </CompanyCell>
+              <CompanyCell href={`/companies/${row.id}`}>{row.pipelineVersion ?? "—"}</CompanyCell>
               {virtualColumns.map((col) => {
                 const value = row.virtualColumnValues?.[virtualColumnIdentity(col.source, col.key, "company")];
                 return (

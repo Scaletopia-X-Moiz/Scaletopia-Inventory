@@ -37,6 +37,10 @@ export function needsRpcPath(filters: CompanyListFilters): boolean {
     filters.pushStatus != null ||
     filters.classification != null ||
     filters.blockClient != null ||
+    filters.enriched != null ||
+    filters.enrichedFrom != null ||
+    filters.enrichedTo != null ||
+    (filters.pipelineVersion?.length ?? 0) > 0 ||
     (filters.state != null && (filters.state.include.length > 0 || filters.state.exclude.length > 0))
   );
 }
@@ -84,6 +88,12 @@ export interface CompanyListFilters {
   /** Hide companies whose domain is on this client's blocklist (client uuid). Also set by the
    * push worker so pushes for a client never include its blocklisted companies. */
   blockClient?: string;
+  /** Pipeline status: enriched yes / no, enriched_at date range (YYYY-MM-DD, UTC, inclusive) and
+   * pipeline_version values. SQL path only (lib/data/enriched-filters.sql). */
+  enriched?: "yes" | "no";
+  enrichedFrom?: string;
+  enrichedTo?: string;
+  pipelineVersion?: string[];
   /** US state include / exclude, two-letter codes, matched on normalize_state(companies.state). */
   state?: IncludeExclude;
   /** Virtual-column predicates over custom_data enrichment fields (ticket #33,
@@ -125,6 +135,9 @@ export interface CompanyListRow {
   sources: string[];
   qualityTier: string | null;
   lastUpdated: string | null;
+  enriched: boolean;
+  enrichedAt: string | null;
+  pipelineVersion: string | null;
   /** Count of people rows linked via people.company_id — only populated for
    * getCompanies (the rendered table page), not getAllFilteredCompanies
    * (export), so exporting the full filtered set doesn't pay for a people
@@ -184,10 +197,13 @@ interface RawCompanyRow {
   niche: string | null;
   quality_tier: string | null;
   last_updated: string | null;
+  enriched: boolean;
+  enriched_at: string | null;
+  pipeline_version: string | null;
 }
 
 const LIST_COLUMNS =
-  "id,company_name,brand_name,domain,website_url,linkedin_url,industry,employee_count,city,state,country,phone,phone_type,phone_status,phone_verified_at,email,email_status,email_verified_at,mx_provider,source,niche,quality_tier,last_updated";
+  "id,company_name,brand_name,domain,website_url,linkedin_url,industry,employee_count,city,state,country,phone,phone_type,phone_status,phone_verified_at,email,email_status,email_verified_at,mx_provider,source,niche,quality_tier,last_updated,enriched,enriched_at,pipeline_version";
 
 function employeeBucketOrClause(bucketIds: string[]): string {
   const buckets = EMPLOYEE_BUCKETS.filter((b) => bucketIds.includes(b.id));
@@ -394,6 +410,9 @@ function toListRow(row: RawCompanyRow): CompanyListRow {
     sources: normalizeSourceTokens(row.source),
     qualityTier: row.quality_tier,
     lastUpdated: row.last_updated,
+    enriched: row.enriched ?? false,
+    enrichedAt: row.enriched_at,
+    pipelineVersion: row.pipeline_version,
   };
 }
 
@@ -1140,6 +1159,10 @@ export function toFilterOptionsRpcPayload(filters: CompanyListFilters): Record<s
     pushStatus: pushStatusRpcPayload(filters.pushStatus),
     ...(filters.classification ? { classification: classificationRpcPayload(filters.classification) } : {}),
     ...(filters.blockClient ? { blockClient: filters.blockClient } : {}),
+    ...(filters.enriched ? { enriched: filters.enriched } : {}),
+    ...(filters.enrichedFrom ? { enrichedFrom: filters.enrichedFrom } : {}),
+    ...(filters.enrichedTo ? { enrichedTo: filters.enrichedTo } : {}),
+    ...(filters.pipelineVersion?.length ? { pipelineVersion: filters.pipelineVersion } : {}),
     ...(filters.state && (filters.state.include.length || filters.state.exclude.length) ? { state: filters.state } : {}),
   };
 }
@@ -1253,6 +1276,26 @@ export interface CompanyDetail {
   keywords: string[] | null;
   technologies: string[] | null;
   customData: Record<string, unknown>;
+  enriched: boolean;
+  enrichedAt: string | null;
+  pipelineVersion: string | null;
+  /** Standard profile columns added 17 Dec (lib/data/clay-pipeline-v2.sql). */
+  profile: {
+    categories: string[];
+    productsServices: string | null;
+    extraEmails: string[];
+    facebookUrl: string | null;
+    instagramUrl: string | null;
+    twitterUrl: string | null;
+    estimatedMonthlySales: number | null;
+    estimatedYearlySales: number | null;
+    monthlyVisits: number | null;
+    installedApps: unknown;
+    installedAppsCount: number | null;
+  };
+  /** Classification rows grouped by field, with registry labels. */
+  classifications: { field: string; label: string; values: { label: string; confidence: number | null; classifiedAt: string }[] }[];
+  pageText: { scrapedAt: string; chars: number | null; scraper: string | null } | null;
 }
 
 export async function getCompanyDetail(id: string): Promise<CompanyDetail | null> {
@@ -1265,7 +1308,46 @@ export async function getCompanyDetail(id: string): Promise<CompanyDetail | null
   if (error) throw error;
   if (!data) return null;
 
+  const [cls, vals, flds, pt] = await Promise.all([
+    supabaseAdmin.from("company_classifications").select("field_key,value,confidence,classified_at").eq("company_id", id),
+    supabaseAdmin.from("classification_values").select("field_key,value,label"),
+    supabaseAdmin.from("classification_fields").select("key,label,sort").order("sort"),
+    supabaseAdmin.from("company_page_text").select("scraped_at,chars,scraper").eq("company_id", id).maybeSingle(),
+  ]);
+  const valueLabel = new Map((vals.data ?? []).map((v) => [`${v.field_key}:${v.value}`, v.label as string]));
+  const classifications = (flds.data ?? [])
+    .map((f) => ({
+      field: f.key as string,
+      label: f.label as string,
+      values: (cls.data ?? [])
+        .filter((r) => r.field_key === f.key)
+        .map((r) => ({
+          label: valueLabel.get(`${r.field_key}:${r.value}`) ?? (r.value as string),
+          confidence: r.confidence == null ? null : Number(r.confidence),
+          classifiedAt: r.classified_at as string,
+        })),
+    }))
+    .filter((f) => f.values.length > 0);
+
   return {
+    enriched: data.enriched ?? false,
+    enrichedAt: data.enriched_at ?? null,
+    pipelineVersion: data.pipeline_version ?? null,
+    profile: {
+      categories: data.categories ?? [],
+      productsServices: data.products_services ?? null,
+      extraEmails: data.extra_emails ?? [],
+      facebookUrl: data.facebook_url ?? null,
+      instagramUrl: data.instagram_url ?? null,
+      twitterUrl: data.twitter_url ?? null,
+      estimatedMonthlySales: data.estimated_monthly_sales ?? null,
+      estimatedYearlySales: data.estimated_yearly_sales ?? null,
+      monthlyVisits: data.monthly_visits ?? null,
+      installedApps: data.installed_apps ?? null,
+      installedAppsCount: data.installed_apps_count ?? null,
+    },
+    classifications,
+    pageText: pt.data ? { scrapedAt: pt.data.scraped_at, chars: pt.data.chars, scraper: pt.data.scraper } : null,
     id: data.id,
     companyName: data.company_name,
     domain: data.domain,
@@ -1319,4 +1401,10 @@ export async function getCompanyClassificationFacets(filters: CompanyListFilters
   });
   if (error) throw error;
   return data as ClassificationFacets;
+}
+
+export async function getPipelineVersions(): Promise<{ id: string; count: number }[]> {
+  const { data, error } = await supabaseAdmin.rpc("company_pipeline_versions");
+  if (error) throw error;
+  return data as { id: string; count: number }[];
 }

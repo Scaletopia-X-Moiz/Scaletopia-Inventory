@@ -175,6 +175,10 @@ export function FilterSlip({
     Boolean(searchParams.get("pushPlatform")) ||
     Boolean(searchParams.get("pushStatus")) ||
     Boolean(searchParams.get("blockClient")) ||
+    Boolean(searchParams.get("enriched")) ||
+    Boolean(searchParams.get("enrichedFrom")) ||
+    Boolean(searchParams.get("enrichedTo")) ||
+    searchParams.getAll("pipelineVersion").length > 0 ||
     Array.from(searchParams.keys()).some((k) => k.startsWith("cls.") || k === "clsconf" || k === "state" || k === "state_exclude") ||
     MULTI_PARAMS.some((p) => searchParams.getAll(p).length > 0 || searchParams.getAll(`${p}_exclude`).length > 0);
 
