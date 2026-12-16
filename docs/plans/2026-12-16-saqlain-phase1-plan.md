@@ -187,84 +187,87 @@ Dropped by Saqlain on 16 Dec. Nothing to build. The classification filters plus 
 
 ## 5. Still open (the only things left to resolve)
 
-Everything else in section 7 is built (see section 8). Each item below has a default that is already built in, so the answer only changes one rule.
+Everything else in section 7 is built (sections 8 and 9). Each item has a default already built in, so an answer changes one rule. Rules live in the `clay_rules` table and `classification_fields.required_for_done`.
 
 For Saqlain:
 
-1. Which classifications must be present for a company to count as "done" (enriched)?
-   - Why: it decides when the pipeline skips a company. If offering, buyer and sub-business are required, most companies never finish, because those run on demand.
-   - Default: only general qualification. Change: set `classification_fields.required_for_done` in the registry.
-
-2. When a workflow runs again on a company that already has that classification, should the new answer replace the old one?
+1. When a workflow runs again on a company that already has that classification, should the new answer replace the old one?
    - Why: Himanshi's rule "never overwrite an enriched company" would block on-demand runs and prompt fixes.
-   - Default: the latest run wins for classification fields; "never overwrite enriched" stays only for profile fields (name, phone, description). Change: `REPLACE_ON_RERUN` in `lib/clay/rules.ts`.
+   - Default: the latest run wins for classification fields; profile fields (name, phone, description) are not overwritten once a company is done. Change: `update clay_rules set value='false' where key='replace_on_rerun'`.
 
-3. Does the e-commerce general qualification set Industry, and what happens to "Not a Fit"?
-   - Why: Industry is the first filter strategists pick; nothing is Industry = e-commerce unless a step writes it.
-   - Default: Qualified or Borderline sets Industry = e-commerce; Not a Fit leaves Industry empty and stores qualification = not qualified, so it is not re-run. Change: `QUALIFICATION_INDUSTRY_RULE` in `lib/clay/rules.ts`.
+2. Does the e-commerce qualification set Industry, and is a "Not a Fit" company "done"?
+   - Why: Industry is the first filter strategists pick, and a Not a Fit company can never get the other four classifications.
+   - Default: Qualified or Borderline sets Industry = e-commerce. Not a Fit leaves Industry empty and counts as done (so it is not re-run). Change: `clay_rules` keys `qualification_industry` and `not_qualified_counts_as_done`.
 
-4. Where do the current client blocklists live, and which system knows when a meeting is booked?
-   - Why: I need the Clay tables or CSVs to import, and the system that should call the booked-meeting webhook. Nothing is imported and nothing points at the webhook yet.
-   - Default: you share Clay table links or CSVs per client (import from the Clients page, Blocklist button); the step that adds booked leads today is pointed at `POST /api/internal/blocklist`. Production env var to set when ready: `BLOCKLIST_WEBHOOK_SECRET` (set for Preview only so far).
+3. Where do the current client blocklists live, and which system knows when a meeting is booked?
+   - Why: I need the Clay tables or CSVs to import, and the system that should call the booked-meeting webhook. Nothing is imported and nothing points at it.
+   - Default: you share Clay table links or CSVs per client (Clients page, Blocklist button); the step that adds booked leads today is pointed at `POST /api/internal/blocklist`. Production env var to set then: `BLOCKLIST_WEBHOOK_SECRET`.
 
-5. For standard per-client rules (Growth Lab never Texas, DTCo and Acceler8 never CBD), do you want saved rules that apply when the client is picked, or just the filters?
+4. Saved per-client rules (Growth Lab never Texas, DTCo and Acceler8 never CBD), or just the filters?
    - Why: saved rules are a new feature (a few more days).
-   - Default: filters only. This build has State, Niche and Sub-niche include/exclude and "Hide blocklisted for client".
+   - Default: filters only (State, Niche include/exclude, Hide blocklisted for client).
 
-6. Should the 33 old `niche` names ("Food & Drinks", "Personal Injury") be copied into the new niche tags?
-   - Why: without it the new Niche filter is empty until Clay has classified a list; with it, each old name needs a mapping.
-   - Default: no copy. The old field is now labelled "List niche"; new tags fill as Clay runs.
+5. Copy the 33 old `niche` names ("Food & Drinks", "Personal Injury") into the new niche tags?
+   - Why: without it the new Niche filter is empty until Clay has classified a list; with it each old name needs a mapping.
+   - Default: no copy. The old field is labelled "List niche".
 
-7. Is the sports niche called "Sports, Fitness, Outdoors & Recreation" or narrowed to "Sports Equipment" (Khizar's ask)?
-   - Why: the name is stored in the registry and shown in filters, and Clay can send it by name.
+6. Is the sports niche "Sports, Fitness, Outdoors & Recreation" or narrowed to "Sports Equipment" (Khizar's ask)?
+   - Why: Clay sends the name, and the registry stores it.
    - Default: Himanshi's wording as listed.
 
-8. Does a services or SaaS qualification exist, and does it set Industry the same way?
+7. Does a services or SaaS qualification exist, and does it set Industry the same way?
    - Why: the Industry rule is only defined for e-commerce.
-   - Default: the rule applies to e-commerce only; other industries write Industry explicitly from their own workflow.
+   - Default: e-commerce only; other industries write Industry from their own workflow.
 
-9. Should the sales-channel "needs review" outcome (spec: do not guess "own-site only") be stored as a value?
-   - Why: the exact choices listed have four channels and no review state.
+8. Should "needs review" be a stored sales-channel value (the spec says do not guess "own-site only")?
+   - Why: the listed choices have four channels and no review state.
    - Default: no value; Clay leaves the field empty when unconfirmed.
 
-10. Should the people list, people filters and people CSV/push pickers get the classification, State and blocklist filters too?
-    - Why: only the companies list is done (the people side has three more filter RPCs). Pushes for a client already skip blocklisted people either way.
-    - Default: companies only for now; people is a follow-up of about 2 days.
+9. Should the people list, people filters and people exports get the classification, State, blocklist and enriched filters too?
+   - Why: only the companies list is done (three more filter RPCs on the people side). Pushes for a client already skip blocklisted people.
+   - Default: companies only for now; people is about 2 days.
 
-11. Page text retention: keep every page text forever?
-    - Why: up to 16,000 characters per company; at 400k companies that is about 6 GB worst case, and we had a disk problem on 15 Oct.
-    - Default: store as sent, no purge; add a retention job only if disk grows.
-
-12. Do you want the profile, social and store columns (facebook, instagram, installed apps, estimated sales, step 1.7) as real columns now?
-    - Why: Himanshi asked, Saqlain's brief did not. Not built.
-    - Default: not built; Clay can send them in `custom_data` meanwhile.
+10. Page text retention: keep every page text forever?
+    - Why: up to 16,000 characters per company is about 6 GB at 400k companies, and we had a disk problem on 15 Oct.
+    - Default: keep, no purge; add a retention job only if disk grows.
 
 For Himanshi:
 
-13. Is the public-key lookup `select domain, custom_data from companies where domain = ...` the Clay "data bank check", and does any other Clay step read or write Supabase directly?
-    - Why: those calls stop working when RLS goes on, so they must move to the new endpoints first. The check also read `about_us_url`, removed on 16 Dec, so every company looks "not done" until it switches.
-    - Default: yes; Clay switches to `/api/internal/clay/lookup` and `/api/internal/clay/save`.
+11. Is the field-name mapping in section 9 OK (existing columns keep their names; the Clay endpoint accepts her standard names as aliases)?
+    - Why: renaming `website_url`, `linkedin_url`, `country` would break the app, imports and pushes.
+    - Default: mapped, not renamed.
 
-14. Does Clay send one combined page text per company (homepage plus shop or about pages), or one text per URL?
+12. Do you want people columns in the standard set too?
+    - Why: her section 4 lists company fields only, so no people columns were added.
+    - Default: none until she sends a list.
+
+13. Which route will Clay use: the app endpoints `/api/internal/clay/*`, or the direct Supabase `rpc/clay_save_company`?
+    - Why: both run the same rules and classifications. Only the endpoint keeps the filter columns `industry_id`, `country_id`, `source_tokens` in sync (the direct call does not), and RLS cannot go on while Clay holds a Supabase key.
+    - Default: endpoints; the direct call keeps working meanwhile.
+
+14. Is the public-key lookup `select domain, custom_data from companies where domain = ...` the "data bank check", and does any other Clay step read or write Supabase directly?
+    - Why: those calls stop working when RLS goes on, so they must move first.
+    - Default: yes; Clay switches to `/api/internal/clay/lookup`.
+
+15. One combined page text per company, or one per URL?
     - Why: one row per company or per page.
-    - Default: one combined text per company with the scraped URLs listed (`PAGE_TEXT_ONE_PER_COMPANY`).
+    - Default: one combined text per company with the scraped URLs (`page_text`, `scraped_urls`).
 
-15. Please send the sub-niche list (and say how her one free-text sub-niche should be stored).
-    - Why: only the four legal sub-niches are seeded; a free-text sub-niche has no home yet.
-    - Default: sub-niches stay empty until her list arrives; free text goes in `custom_data` meanwhile.
-
-For Moiz (rollout, not questions for Saqlain):
+For Moiz (rollout):
 
 16. Who points Clay at the endpoints, and when?
     - Why: nothing calls them yet.
-    - Default: Himanshi, once Moiz hands her `CLAY_WRITE_SECRET` (in the honmaru vault, set in Vercel Production) and the endpoint URLs; RLS goes on afterwards (section 4, step 3.1).
+    - Default: Himanshi, once Moiz gives her `CLAY_WRITE_SECRET` (vault; set in Vercel Production) and the setup note. RLS goes on afterwards (step 3.1).
 
 17. Merge the PR when reviewed.
-    - Why: all SQL is already applied to production; the new routes and screens go live on merge.
-    - Default: Moiz reviews the PR and merges.
+    - Why: all SQL is already applied to production; the routes and screens go live on merge.
+    - Default: Moiz merges after review.
 
 ## 6. Decided already
 
+- "Done" = all five classifications present: qualification, offering model, buyer model, niche tags (at least one), sub-business model (ownership, sales channel, revenue model). Himanshi's plan, 16 Dec; answers old Q1.
+- Sub-niches are parked: no sub-niche field in the data bank for now (answers old Q15). Strategists narrow by a client-specific workflow on companies already tagged with the parent niche.
+- Standard profile columns for companies are real columns (answers old Q12). People columns: none requested.
 - Write key (was Q6): Clay calls the data bank endpoints with its own secret (`CLAY_WRITE_SECRET`, header `x-clay-key`); it never holds a Supabase key. RLS goes on after Clay has moved to the endpoints (Moiz, 16 Dec).
 - Niche list: we seed Himanshi's 21 niches (Moiz, 16 Dec). Saqlain's 4 Dec list of 20 is close but not identical (it renames some, drops Collectibles and Religious, splits Print on demand and Digital products), so shout if the 20 should win instead.
 
@@ -281,9 +284,48 @@ Branch `feat/classification-blocklist` (PR to main, not merged). All SQL is addi
 
 - Classification store: `classification_fields`, `classification_values`, `company_classifications` (confidence, classified_at, source, pipeline_version) and `company_page_text`, seeded with industry, qualification, the e-commerce axes (exact choices), Himanshi's 21 niches, services categories, niches and legal sub-niches. RLS on, no policies. (`lib/data/classifications.sql`)
 - Functions: `normalize_domain`, `clay_save_classification` (labels, slugs or aliases accepted; "done" rule read from the registry), `clay_save_page_text`, `clay_lookup_company`. (`lib/data/clay-classifications.sql`)
-- Clay endpoints under `/api/internal/clay/`: `lookup`, `save` (one item or up to 100), `page-text`, `schema`, header `x-clay-key`, reachable without a session through the existing `/api/internal` rule in `proxy.ts`. `save` maps Himanshi's names and computes `industry_id`, `country_id`, `source_tokens` (ADR 0001). Rules that wait on open questions are in `lib/clay/rules.ts`.
+- Clay endpoints under `/api/internal/clay/`: `lookup`, `save` (one item or up to 100), `page-text`, `schema`, header `x-clay-key`, reachable without a session through the existing `/api/internal` rule in `proxy.ts`. `save` maps Himanshi's names and computes `industry_id`, `country_id`, `source_tokens` (ADR 0001). Rules that wait on open questions are in the `clay_rules` table.
 - Blocklist: `client_blocklist` + `blocklist_upsert` (free-mail refused, idempotent), a CSV import / add / remove / search drawer on the Clients page, the booked-meeting webhook `POST /api/internal/blocklist` (own secret `BLOCKLIST_WEBHOOK_SECRET`), a "Blocklist" filter (hide for client; also turns on when a client is picked in the push-status filter), and a push guard in the push worker (GHL and EmailBison, people and companies). Skips are logged to the server log, not shown on the job.
 - Filters on the companies list: Classification (all registry fields, include/exclude, minimum confidence, facet counts), State (US codes via `normalize_state`, expression index), "List niche" and "Source industry" relabels. Two existing RPCs (`companies_matching_virtual_filters`, `company_push_status_counts`) got one predicate block each; facet counts come from `company_classification_facets`.
 - Verified: typecheck, lint on touched files, 6 unit tests, live checks on test domains (auth refused, lookup, save, batch, bad value, page text, Not a Fit, webhook, free-mail skip, include/exclude/AND/min-confidence, State, blocklist hide, push guard). All test rows deleted (0 left).
 - Performance finding: the existing RPC path takes about 6.6 s on the full table for any filter (a country filter alone measured 6.6 s). Two classification includes took about 4 s with 12% and 8% coverage (seeded in a rolled-back transaction), so they are no slower than today, but the 2 s target is not met by this path. Classification facet counts take about 7 s per scan and load after the list. A faster list needs the DB-side pagination work already on record.
-- Not built: people-side filters and exports, profile/social/store columns (1.7), RLS, real blocklist imports, back-fill of old niches, saved per-client rules, tiering.
+- Not built: people-side filters and exports, RLS, real blocklist imports, back-fill of old niches, saved per-client rules, tiering.
+
+### Round 2 (17 Dec, from Himanshi's updated plan)
+
+- Enriched filters and columns (urgent: she could not find her 10 test companies): the companies list has Enriched (yes / no / any), Enriched at (from / to) and Pipeline version filters (filter bar, "Enriched" button), and Enriched, Enriched at and Pipeline version columns in the table. The company record has an Enrichment card (enriched, date, version, page text, every classification with confidence) and a Profile extras card. Checked read-only against her 10 rows: Enriched = yes returns exactly those 10 (mejuri, article, graza, skiphop, roguefitness, allbirds, anker, glossier, ritual, barkbox), the 16 Dec date range returns 10, 17 Dec onward returns 0. (`lib/data/enriched-filters.sql`)
+- "Done" = all five: `required_for_done` is true for qualification, offering model, buyer model, niche tags (at least one) and ownership + sales channel + revenue model. A Not a Fit company counts as done. `enriched` is set the moment a company is done. `clay_lookup_company` now returns `missing` (what is still needed).
+- Sub-niches parked: the `sub_niche` field is inactive (seed rows kept), so it is hidden from the filters, `/schema` and writes.
+- Profile columns added as real columns on `companies` (the others already existed): `categories`, `products_services`, `extra_emails`, `facebook_url`, `instagram_url`, `twitter_url`, `estimated_monthly_sales`, `estimated_yearly_sales`, `monthly_visits`, `installed_apps`, `installed_apps_count`. No backfill. No filters.
+- One code path (option a): `clay_save_company` (the direct Supabase route) now accepts the classification keys inside `p_fields` and runs them through the same function as the app endpoint, which now just calls `clay_save_company`. Pipeline names accepted: `qualification_status` / `qualification`, `offering_model`, `buyer_model`, `ownership`, `sales_channel`, `revenue_model`, `niche_tags`, `page_text`; `niche_status`, `niche_low_conf`, `needs_review`, `row_cost_usd` go to `custom_data`. A bad classification value is reported under `classification.errors` and the rest of the save still happens (a wrong niche name drops all niche tags of that call). The old text column `niche` stays writable under its own name. The direct route does not compute `industry_id`, `country_id`, `source_tokens` (question 13).
+- Rules moved into the `clay_rules` table (replace on re-run, qualification to Industry, default industry, Not a Fit counts as done), so the endpoint and the direct route cannot disagree. `lib/clay/rules.ts` now only holds the batch size.
+- Field-name mapping (existing columns are not renamed): section 9.
+- Verified: classification save through the direct function inside a rolled-back transaction (all five, Not a Fit, bad niche, page text, extras), then live through `/save` and `/lookup` on a test domain (all five written, `enriched` true, canonical columns set, sub_niche refused), then deleted (0 test rows left, her 10 untouched).
+
+## 9. Field-name mapping (Clay standard name to data bank column)
+
+The endpoint `/api/internal/clay/save` accepts the left name and writes the right column. The direct function `rpc/clay_save_company` takes the right-hand column names only (plus the classification keys above).
+
+| Clay name | Data bank column |
+|---|---|
+| company_name | company_name |
+| website, company_website | website_url |
+| company_linkedin_url | linkedin_url |
+| company_country | country (also sets country_id) |
+| company_city, company_state | city, state |
+| company_phone, company_description | phone, description |
+| industry, company_industry | industry (also sets industry_id) |
+| employees, company_employees | employee_count |
+| emails | extra_emails |
+| facebook, instagram, twitter | facebook_url, instagram_url, twitter_url |
+| est_monthly_sales, est_yearly_sales | estimated_monthly_sales, estimated_yearly_sales |
+| visits | monthly_visits |
+| categories, products_services, technologies | same name |
+| installed_apps, installed_apps_count | same name (apps as a list of {name, url}) |
+| source | source (also sets source_tokens) |
+| qualification_status, qualification | classification: qualification (label, confidence) |
+| offering_model, buyer_model, ownership, sales_channel, revenue_model | classification, same name (+ `<name>_confidence`) |
+| niche_tags | classification: niche (several, each with confidence) |
+| page_text, scraped_urls, scraper | page text store |
+| niche_status, niche_low_conf, needs_review, row_cost_usd | custom_data |
+| enriched, enriched_at, pipeline_version | set by the system when a company is done; `pipeline_version` is the value sent with the save |

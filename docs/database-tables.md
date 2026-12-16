@@ -85,3 +85,11 @@ New functions: `normalize_domain`, `normalize_state`, `is_free_mail_domain`, `cl
 `clay_save_page_text`, `clay_lookup_company`, `blocklist_upsert`, `classification_include_ids`,
 `classification_exclude_ids`, `company_classification_facets`. Patched in place (one block inserted
 after the open-tags predicate): `companies_matching_virtual_filters`, `company_push_status_counts`.
+
+Round 2 (17 Dec 2026, `lib/data/clay-pipeline-v2.sql`, `lib/data/enriched-filters.sql`): new table `clay_rules`
+(the rules that wait on open questions, one row each; RLS on, service role only); new columns on `companies`
+(`categories`, `products_services`, `extra_emails`, `facebook_url`, `instagram_url`, `twitter_url`,
+`estimated_monthly_sales`, `estimated_yearly_sales`, `monthly_visits`, `installed_apps`, `installed_apps_count`);
+new functions `clay_save_company_profile` (the old `clay_save_company` body), `clay_missing_fields`, `clay_rule`,
+`company_pipeline_versions`; `clay_save_company` now also routes classification keys. `classification_fields`:
+"done" requires qualification, offering, buyer, niche, ownership, sales channel, revenue model; `sub_niche` is inactive.

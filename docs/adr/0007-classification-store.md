@@ -26,7 +26,8 @@ old list name, and `companies.industry` holds the provider's text.
 ## Consequences
 
 - A single-company read needs a join or a lookup call; list columns are filled per page.
-- Rules that wait on open questions are single constants: `classification_fields.required_for_done`
-  ("done"), `lib/clay/rules.ts` (replace on re-run, Not a Fit handling, page text shape).
+- Rules that wait on open questions are single values: `classification_fields.required_for_done`
+  ("done": all five classifications) and the `clay_rules` table (replace on re-run, Not a Fit handling).
+  Both write paths (the app endpoint and the direct `clay_save_company` function) read them.
 - `company_filter_options` and the people RPCs are not patched; classification facet counts come from
   `company_classification_facets`.
