@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classificationRpcPayload, parseClassificationParams } from "@/lib/data/classification";
+import { classificationRpcPayload, parseClassificationParams } from "@/lib/data/classification-shared";
 import { guessBlocklistColumn, parseCsv } from "@/lib/data/blocklist-csv";
 import { normalizeState } from "@/lib/data/state";
 import { buildCompanyFields } from "@/lib/clay/save";

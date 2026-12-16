@@ -25,7 +25,7 @@ import {
   type PushStatusCounts,
   type PushStatusFilter,
 } from "@/lib/data/push-status-filter";
-import { classificationRpcPayload, type ClassificationFilter } from "@/lib/data/classification";
+import { classificationRpcPayload, type ClassificationFilter } from "@/lib/data/classification-shared";
 import { dropBlocked } from "@/lib/data/blocklist";
 import { getPushJobPersonIds, getPushJobCompanyIds, type PushJobOutcome } from "@/lib/data/push-jobs";
 

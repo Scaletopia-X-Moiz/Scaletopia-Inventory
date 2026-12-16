@@ -4,7 +4,7 @@ import { MX_PROVIDER_PARAM, sanitizeMxProviderFilter } from "@/lib/data/mx-provi
 import { OPEN_TAGS_PARAM } from "@/lib/data/open-tags";
 import { parseVirtualFiltersParam, parseVirtualColumnsParam } from "@/lib/data/virtual-columns";
 import { parsePushStatusFilter } from "@/lib/data/push-status-filter";
-import { parseClassificationParams } from "@/lib/data/classification";
+import { parseClassificationParams } from "@/lib/data/classification-shared";
 
 export const BLOCK_CLIENT_PARAM = "blockClient";
 

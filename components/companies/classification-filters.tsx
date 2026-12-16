@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { FilterChipGroup, type ChipOption } from "@/components/companies/filter-chip-group";
 import { FilterPopover } from "@/components/shared/filter-popover";
-import { CLS_CONF_PARAM, CLS_PARAM_PREFIX, type ClassificationField } from "@/lib/data/classification";
+import { CLS_CONF_PARAM, CLS_PARAM_PREFIX, type ClassificationField } from "@/lib/data/classification-shared";
 import { US_STATES } from "@/lib/data/state";
 import type { ClientOption } from "@/lib/data/clients";
 
