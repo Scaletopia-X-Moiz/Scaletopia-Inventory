@@ -14,10 +14,18 @@ type Facets = Record<string, { id: string; count: number }[]>;
 let registryCache: ClassificationField[] | null = null;
 
 /** Filters on the classification store (industry, qualification, e-commerce axes, multi-tag niches),
- * the US State filter and "hide blocklisted for client". All state lives in the URL (`cls.<field>`,
- * `cls.<field>_exclude`, `clsconf`, `state`, `state_exclude`, `blockClient`). Facet counts come
- * from /api/companies/classification-facets and narrow by every other active filter. */
-export function ClassificationFilters({ clientOptions }: { clientOptions: ClientOption[] }) {
+ * the US State filter, the Enriched filters and "hide blocklisted for client". All state lives in the
+ * URL (`cls.<field>`, `cls.<field>_exclude`, `clsconf`, `state`, `state_exclude`, `blockClient`,
+ * `enriched`, `enrichedFrom`, `enrichedTo`, `pipelineVersion`), the same on the Companies and People
+ * pages. Facet counts come from /api/<entity>/classification-facets and narrow by every other
+ * active filter; on the People page they count people and every filter reads the person's company. */
+export function ClassificationFilters({
+  clientOptions,
+  entity = "companies",
+}: {
+  clientOptions: ClientOption[];
+  entity?: "companies" | "people";
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -48,7 +56,7 @@ export function ClassificationFilters({ clientOptions }: { clientOptions: Client
   const qs = searchParams.toString();
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/companies/classification-facets?${qs}`)
+    fetch(`/api/${entity}/classification-facets?${qs}`)
       .then((r) => r.json())
       .then((f: Facets) => !cancelled && setFacets(f))
       .catch(() => {})
@@ -56,7 +64,7 @@ export function ClassificationFilters({ clientOptions }: { clientOptions: Client
     return () => {
       cancelled = true;
     };
-  }, [qs]);
+  }, [qs, entity]);
 
   function navigate(mutate: (p: URLSearchParams) => void) {
     const params = new URLSearchParams(searchParams.toString());

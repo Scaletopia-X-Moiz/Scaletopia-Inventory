@@ -5,6 +5,8 @@ import { OPEN_TAGS_PARAM } from "@/lib/data/open-tags";
 import { parseVirtualFiltersParam, parseVirtualColumnsParam } from "@/lib/data/virtual-columns";
 import { parsePushStatusFilter } from "@/lib/data/push-status-filter";
 import { parseLastActivityFilter } from "@/lib/data/last-activity-filter";
+import { parseClassificationParams } from "@/lib/data/classification-shared";
+import { asIsoDate, parseStateFilter, BLOCK_CLIENT_PARAM } from "@/lib/data/companies-search-params";
 
 function asSingleSelect(value: string | null): SingleSelectFilter | undefined {
   return value === "any" || value === "not_empty" || value === "empty" ? value : undefined;
@@ -41,6 +43,17 @@ export function parsePersonFilters(searchParams: URLSearchParams): PersonListFil
     pushJobOutcome: asPushJobOutcome(searchParams.get("pushJobOutcome")),
     pushStatus: parsePushStatusFilter(searchParams),
     lastActivity: parseLastActivityFilter(searchParams),
+    // Q9: the same URL params as the Companies page; each reads the person's linked company.
+    classification: parseClassificationParams(searchParams),
+    blockClient: searchParams.get(BLOCK_CLIENT_PARAM) ?? undefined,
+    state: parseStateFilter(searchParams),
+    enriched:
+      searchParams.get("enriched") === "yes" || searchParams.get("enriched") === "no"
+        ? (searchParams.get("enriched") as "yes" | "no")
+        : undefined,
+    enrichedFrom: asIsoDate(searchParams.get("enrichedFrom")),
+    enrichedTo: asIsoDate(searchParams.get("enrichedTo")),
+    pipelineVersion: searchParams.getAll("pipelineVersion").length ? searchParams.getAll("pipelineVersion") : undefined,
     virtualFilters: parseVirtualFiltersParam(searchParams),
     virtualColumns: parseVirtualColumnsParam(searchParams),
   };

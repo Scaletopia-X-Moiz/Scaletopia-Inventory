@@ -58,11 +58,11 @@ export function parsePage(searchParams: URLSearchParams): number {
   return Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
 }
 
-function asIsoDate(value: string | null): string | undefined {
+export function asIsoDate(value: string | null): string | undefined {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : undefined;
 }
 
-function parseStateFilter(sp: URLSearchParams) {
+export function parseStateFilter(sp: URLSearchParams) {
   const f = parseIncludeExcludeParam(sp, "state");
   return f.include.length || f.exclude.length ? f : undefined;
 }

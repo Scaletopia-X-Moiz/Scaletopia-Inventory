@@ -198,7 +198,10 @@ export default async function CompanyDetailPage({
                 {company.classifications.map((f) => (
                   <RecordField key={f.field} label={f.label}>
                     {f.values
-                      .map((v) => (v.confidence == null ? v.label : `${v.label} (${v.confidence})`))
+                      .map((v) => {
+                        const text = v.confidence == null ? v.label : `${v.label} (${v.confidence})`;
+                        return v.legacy ? `${text}, from the old list niche` : text;
+                      })
                       .join(", ")}
                   </RecordField>
                 ))}

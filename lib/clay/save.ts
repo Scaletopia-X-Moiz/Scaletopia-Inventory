@@ -35,6 +35,10 @@ export interface ClaySaveItem {
   domain?: string;
   classification?: { field?: string; values?: unknown; industry?: string };
   classifications?: { field?: string; values?: unknown }[];
+  /** Industry the calling qualification workflow belongs to (ecommerce, services, saas). A Qualified
+   * or Borderline verdict sets Industry to it; default is clay_rules.default_industry. */
+  workflow_industry?: string;
+  qualification_industry?: string;
   fields?: Record<string, unknown>;
   mark_enriched?: boolean;
   pipeline_version?: string;
@@ -75,7 +79,8 @@ export async function saveOne(item: ClaySaveItem): Promise<ClaySaveResult> {
     const list: unknown[] = [...(item.classifications ?? [])];
     if (item.classification) list.push({ field: item.classification.field, values: item.classification.values });
     if (list.length) fields.classifications = list;
-    if (item.classification?.industry) fields.workflow_industry = item.classification.industry;
+    const wf = item.workflow_industry ?? item.qualification_industry ?? item.classification?.industry;
+    if (wf) fields.workflow_industry = wf;
     const { data, error } = await supabaseAdmin.rpc("clay_save_company", {
       p_domain: domain,
       p_fields: fields,
