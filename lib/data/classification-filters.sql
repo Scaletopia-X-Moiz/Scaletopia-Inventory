@@ -65,21 +65,32 @@ DECLARE
   f record;
   fx jsonb;
   arr jsonb;
+  v_ids uuid[];
+  v_all uuid[];
   res jsonb := '{}'::jsonb;
 BEGIN
+  -- The matching scan is the expensive part, so run it once for the full filter set and again only
+  -- for a field that has its own selection (its counts must ignore that selection).
+  IF NOT p_all THEN
+    v_all := ARRAY(SELECT id FROM companies_matching_virtual_filters(filters));
+  END IF;
   FOR f IN SELECT key FROM classification_fields WHERE active LOOP
     IF p_all THEN
       SELECT coalesce(jsonb_agg(jsonb_build_object('id', value, 'count', n) ORDER BY n DESC), '[]'::jsonb) INTO arr
       FROM (SELECT value, count(*) AS n FROM company_classifications WHERE field_key = f.key GROUP BY value) s;
     ELSE
-      fx := jsonb_set(filters, '{classification}', coalesce((
-              SELECT jsonb_agg(x) FROM jsonb_array_elements(coalesce(filters->'classification', '[]'::jsonb)) x
-              WHERE x->>'field' <> f.key), '[]'::jsonb));
+      IF EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(filters->'classification', '[]'::jsonb)) x WHERE x->>'field' = f.key) THEN
+        fx := jsonb_set(filters, '{classification}', coalesce((
+                SELECT jsonb_agg(x) FROM jsonb_array_elements(coalesce(filters->'classification', '[]'::jsonb)) x
+                WHERE x->>'field' <> f.key), '[]'::jsonb));
+        v_ids := ARRAY(SELECT id FROM companies_matching_virtual_filters(fx));
+      ELSE
+        v_ids := v_all;
+      END IF;
       SELECT coalesce(jsonb_agg(jsonb_build_object('id', value, 'count', n) ORDER BY n DESC), '[]'::jsonb) INTO arr
       FROM (SELECT cc.value, count(*) AS n
-            FROM company_classifications cc
+            FROM company_classifications cc JOIN unnest(v_ids) u(id) ON u.id = cc.company_id
             WHERE cc.field_key = f.key
-              AND cc.company_id IN (SELECT id FROM companies_matching_virtual_filters(fx))
             GROUP BY cc.value) s;
     END IF;
     res := res || jsonb_build_object(f.key, arr);
