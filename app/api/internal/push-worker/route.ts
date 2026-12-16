@@ -14,6 +14,7 @@ import {
   type PushJobStatus,
   type PushJobFailure,
 } from "@/lib/data/push-jobs";
+import { getBlocklistSummary } from "@/lib/data/blocklist";
 import { getClientById } from "@/lib/data/clients";
 import { logActivity } from "@/lib/activity/log";
 import {
@@ -163,6 +164,15 @@ interface TickOutcome {
   stoppedReason?: string | null;
 }
 
+/** Push guard (plan 1.6): every push for a client excludes that client's blocklisted companies and
+ * their people. The people and company loaders read `blockClient` from the filters. */
+async function withBlocklist(filters: unknown, clientId: string): Promise<Record<string, unknown>> {
+  const base = filters as Record<string, unknown>;
+  // A client with an empty blocklist keeps the plain (fast) path.
+  const { count } = await getBlocklistSummary(clientId);
+  return count > 0 ? { ...base, blockClient: clientId } : base;
+}
+
 /** Dispatches one tick to the right push-core function based on the job's
  * platform/entity/action, normalizing each core's result into TickOutcome.
  * Filters are re-resolved from the stored snapshot inside each core every
@@ -178,13 +188,14 @@ async function runTick(
   if (!client) throw new Error(`Client ${job.clientId} not found`);
 
   const options = job.options ?? {};
+  const guardedFilters = await withBlocklist(job.filters, job.clientId);
 
   // Heartbeat the job's lease from each core's onProgress so a live multi-tick
   // push keeps `started_at` fresh (see makeJobHeartbeat / resetStaleRunningJobs).
   const heartbeat = makeJobHeartbeat(job.id);
 
   if (job.platform === "ghl") {
-    const result = await runPeopleGhlPush(job.filters as unknown as PersonListFilters, client, actor, {
+    const result = await runPeopleGhlPush(guardedFilters as unknown as PersonListFilters, client, actor, {
       offset,
       deadline,
       onProgress: heartbeat,
@@ -267,8 +278,8 @@ async function runTick(
     };
     const result =
       job.platform === "emailbison_people"
-        ? await runPeopleAddToEmailBison(job.filters as unknown as PersonListFilters, client, actor, deps)
-        : await runCompaniesAddToEmailBison(job.filters as unknown as CompanyListFilters, client, actor, deps);
+        ? await runPeopleAddToEmailBison(guardedFilters as unknown as PersonListFilters, client, actor, deps)
+        : await runCompaniesAddToEmailBison(guardedFilters as unknown as CompanyListFilters, client, actor, deps);
     return {
       total: result.total_matched,
       nextOffset: result.nextOffset,
@@ -295,14 +306,14 @@ async function runTick(
     const result =
       job.entity === "people"
         ? await runPeopleAddToCampaign(
-            job.filters as unknown as PersonListFilters,
+            guardedFilters as unknown as PersonListFilters,
             client,
             job.campaignId,
             actor,
             deps
           )
         : await runCompaniesAddToCampaign(
-            job.filters as unknown as CompanyListFilters,
+            guardedFilters as unknown as CompanyListFilters,
             client,
             job.campaignId,
             actor,

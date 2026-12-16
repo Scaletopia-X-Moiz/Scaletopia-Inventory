@@ -25,7 +25,21 @@ import {
   type PushStatusCounts,
   type PushStatusFilter,
 } from "@/lib/data/push-status-filter";
+import { classificationRpcPayload, type ClassificationFilter } from "@/lib/data/classification";
+import { dropBlocked } from "@/lib/data/blocklist";
 import { getPushJobPersonIds, getPushJobCompanyIds, type PushJobOutcome } from "@/lib/data/push-jobs";
+
+/** True when a filter needs the SQL RPC path (virtual, push-status, classification, blocklist or
+ * state). One place, so the list, export and push resolvers agree. */
+export function needsRpcPath(filters: CompanyListFilters): boolean {
+  return (
+    isFilterSetActive(filters.virtualFilters) ||
+    filters.pushStatus != null ||
+    filters.classification != null ||
+    filters.blockClient != null ||
+    (filters.state != null && (filters.state.include.length > 0 || filters.state.exclude.length > 0))
+  );
+}
 
 export type SingleSelectFilter = "any" | "not_empty" | "empty";
 
@@ -64,6 +78,14 @@ export interface CompanyListFilters {
    * with PersonListFilters via lib/data/push-status-filter.ts. Only the type
    * and RPC payload key land here (#126) — predicate evaluation is F2/C1. */
   pushStatus?: PushStatusFilter;
+  /** Classification filters (docs/plans/2026-12-16-saqlain-phase1-plan.md 1.5): field -> include /
+   * exclude, optional min confidence. SQL path only (lib/data/classification-filters.sql). */
+  classification?: ClassificationFilter;
+  /** Hide companies whose domain is on this client's blocklist (client uuid). Also set by the
+   * push worker so pushes for a client never include its blocklisted companies. */
+  blockClient?: string;
+  /** US state include / exclude, two-letter codes, matched on normalize_state(companies.state). */
+  state?: IncludeExclude;
   /** Virtual-column predicates over custom_data enrichment fields (ticket #33,
    * docs/adr/0002-virtual-column-enrichment-filtering.md). Evaluated by the
    * shared SQL predicate (lib/data/virtual-columns.sql), not the PostgREST
@@ -304,7 +326,7 @@ const RPC_PAGE_SIZE = 1000;
  * instead of the whole table — the point of ticket #33's "no path pays for a
  * second scan" requirement. */
 async function resolveVirtualFilterIds(filters: CompanyListFilters): Promise<string[] | null> {
-  if (!isFilterSetActive(filters.virtualFilters) && !filters.pushStatus) return null;
+  if (!needsRpcPath(filters)) return null;
   const payload = toFilterOptionsRpcPayload(filters);
 
   const first = await supabaseAdmin
@@ -662,7 +684,7 @@ export async function getCompanies(
   // full-table predicate scan, so the whole-set resolution is cheap there and
   // keeps its existing last_updated ordering.
   const virtualPageActive =
-    !filters.pushJobId && (isFilterSetActive(filters.virtualFilters) || filters.pushStatus != null);
+    !filters.pushJobId && needsRpcPath(filters);
 
   if (virtualPageActive) {
     const pageResult = await fetchVirtualFilterPage(filters, start, pageSize);
@@ -1062,7 +1084,10 @@ export async function getCompaniesForEmailBison(
   filters: CompanyListFilters
 ): Promise<EmailBisonPushCandidate[]> {
   const rows = await fetchFullFilteredCompanies(filters);
-  return rows.map((row) => ({
+  // Push guard: filters.blockClient is the pushing client (set by the push worker); the SQL path
+  // already hides blocklisted domains, this also covers www/case variants in the stored domain.
+  const { kept } = await dropBlocked(filters.blockClient, rows, (r) => [r.domain]);
+  return kept.map((row) => ({
     id: row.id,
     displayName: row.brand_name || row.company_name,
     record: toEmailBisonPushRecordForCompany(row),
@@ -1113,6 +1138,9 @@ export function toFilterOptionsRpcPayload(filters: CompanyListFilters): Record<s
     openTags: filters.openTags ?? { include: [], exclude: [] },
     virtualFilters: filters.virtualFilters ?? { combinator: "and", groups: [] },
     pushStatus: pushStatusRpcPayload(filters.pushStatus),
+    ...(filters.classification ? { classification: classificationRpcPayload(filters.classification) } : {}),
+    ...(filters.blockClient ? { blockClient: filters.blockClient } : {}),
+    ...(filters.state && (filters.state.include.length || filters.state.exclude.length) ? { state: filters.state } : {}),
   };
 }
 
@@ -1275,3 +1303,20 @@ export async function getCompanyDetail(id: string): Promise<CompanyDetail | null
 }
 
 export { employeeBucketOf };
+
+export interface ClassificationFacets {
+  [fieldKey: string]: { id: string; count: number }[];
+}
+
+/** Per-field facet counts for the classification filters, narrowed by every other active filter
+ * (a field ignores its own selection). Backed by company_classification_facets. */
+export async function getCompanyClassificationFacets(filters: CompanyListFilters): Promise<ClassificationFacets> {
+  const payload = toFilterOptionsRpcPayload(filters);
+  const nothingActive = JSON.stringify(payload) === JSON.stringify(toFilterOptionsRpcPayload({}));
+  const { data, error } = await supabaseAdmin.rpc("company_classification_facets", {
+    filters: payload,
+    p_all: nothingActive,
+  });
+  if (error) throw error;
+  return data as ClassificationFacets;
+}

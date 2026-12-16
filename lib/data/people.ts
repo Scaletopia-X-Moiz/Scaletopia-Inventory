@@ -1,3 +1,4 @@
+import { dropBlocked } from "@/lib/data/blocklist";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/lib/data/fetch-all-rows";
 import { normalizeSourceTokens, sourceLabel } from "@/lib/data/source";
@@ -30,6 +31,9 @@ import { getPeopleLastActivity, resolveLastActivityIds } from "@/lib/data/ghl-ac
 export type SingleSelectFilter = "any" | "not_empty" | "empty";
 
 export interface PersonListFilters {
+  /** Push guard only (set by the push worker): skip people whose own or company domain is on this
+   * client's blocklist. Not a list filter; see lib/data/blocklist.ts dropBlocked. */
+  blockClient?: string;
   search?: string;
   niche?: IncludeExclude;
   source?: IncludeExclude;
@@ -1052,7 +1056,8 @@ export async function getPeopleForGhl(
   filters: PersonListFilters,
   options: FullRowOptions = {}
 ): Promise<GhlPushCandidate[]> {
-  const rows = await fetchFullFilteredPeople(filters, options);
+  const all = await fetchFullFilteredPeople(filters, options);
+  const { kept: rows } = await dropBlocked(filters.blockClient, all, (r) => [r.domain, r.companies?.domain]);
   return rows.map((row) => ({
     id: row.id,
     displayName: row.full_name,
@@ -1162,7 +1167,8 @@ export async function getPeopleForEmailBison(
   filters: PersonListFilters,
   options: FullRowOptions = {}
 ): Promise<EmailBisonPushCandidate[]> {
-  const rows = await fetchFullFilteredPeople(filters, options);
+  const all = await fetchFullFilteredPeople(filters, options);
+  const { kept: rows } = await dropBlocked(filters.blockClient, all, (r) => [r.domain, r.companies?.domain]);
   return rows.map(toEmailBisonPushCandidate);
 }
 

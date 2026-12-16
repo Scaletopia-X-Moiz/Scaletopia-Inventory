@@ -9,6 +9,7 @@ import { SingleSelectGroup } from "@/components/people/single-select-group";
 import { PushJobFilterChip } from "@/components/shared/push-job-filter-chip";
 import { PushStatusFilterPopover } from "@/components/shared/push-status-filter-popover";
 import { parsePushStatusFilter, type PushStatusFilter } from "@/lib/data/push-status-filter";
+import { ClassificationFilters } from "@/components/companies/classification-filters";
 import type { ClientOption } from "@/lib/data/clients";
 import type { CompanyFilterOptions } from "@/lib/data/companies";
 
@@ -142,6 +143,9 @@ export function FilterSlip({
         params.set("pushClient", next.clientId);
         params.set("pushPlatform", next.platform);
         params.set("pushStatus", next.status);
+        // Picking a client also hides that client's blocklisted companies, unless a client is
+        // already chosen for the blocklist filter (it can be switched off in Blocklist).
+        if (!params.get("blockClient")) params.set("blockClient", next.clientId);
       } else {
         params.delete("pushClient");
         params.delete("pushPlatform");
@@ -170,6 +174,8 @@ export function FilterSlip({
     Boolean(searchParams.get("pushClient")) ||
     Boolean(searchParams.get("pushPlatform")) ||
     Boolean(searchParams.get("pushStatus")) ||
+    Boolean(searchParams.get("blockClient")) ||
+    Array.from(searchParams.keys()).some((k) => k.startsWith("cls.") || k === "clsconf" || k === "state" || k === "state_exclude") ||
     MULTI_PARAMS.some((p) => searchParams.getAll(p).length > 0 || searchParams.getAll(`${p}_exclude`).length > 0);
 
   const pushStatusValue = parsePushStatusFilter(new URLSearchParams(searchParams.toString()));
@@ -198,10 +204,10 @@ export function FilterSlip({
           />
         </div>
 
-        <FilterPopover label="Niche" count={facetCount("niche")}>
+        <FilterPopover label="List niche" count={facetCount("niche")}>
           <FilterChipGroup
           loading={loading}
-            title="Niche"
+            title="List niche"
             options={toOptions(options.niches)}
             selected={getAll("niche")}
             excluded={getExcluded("niche")}
@@ -220,10 +226,10 @@ export function FilterSlip({
             onToggleExclude={(id) => toggleExclude("source", id)}
           />
         </FilterPopover>
-        <FilterPopover label="Industry" count={facetCount("industry")}>
+        <FilterPopover label="Source industry" count={facetCount("industry")}>
           <FilterChipGroup
           loading={loading}
-            title="Industry"
+            title="Source industry"
             options={toOptions(options.industries)}
             selected={getAll("industry")}
             excluded={getExcluded("industry")}
@@ -335,6 +341,7 @@ export function FilterSlip({
             onToggleExclude={(id) => toggleExclude("esp", id)}
           />
         </FilterPopover>
+        <ClassificationFilters clientOptions={clientOptions} />
         <FilterPopover label="Has contact info" count={presenceCount}>
           <div className="flex flex-col gap-4">
             <SingleSelectGroup
