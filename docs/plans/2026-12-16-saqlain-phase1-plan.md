@@ -302,6 +302,22 @@ Branch `feat/classification-blocklist` (PR to main, not merged). All SQL is addi
 - Field-name mapping (existing columns are not renamed): section 9.
 - Verified: classification save through the direct function inside a rolled-back transaction (all five, Not a Fit, bad niche, page text, extras), then live through `/save` and `/lookup` on a test domain (all five written, `enriched` true, canonical columns set, sub_niche refused), then deleted (0 test rows left, her 10 untouched).
 
+### Round 3 (17 Dec, Saqlain's answers)
+
+Branch `feat/saqlain-answers`. SQL applied to production: `legacy-niche-backfill.sql`, `answers-clay-functions.sql`,
+`blocklist-reasons.sql`, `people-filters.sql`.
+
+- Q1 (latest run wins): already true for classification keys on an enriched company; the response now says which part was
+  skipped (`skipped: ["profile"]`). Checked in a rolled-back test.
+- Q2, Q4, Q6, Q8, Q10: no change (defaults confirmed). Q11 to Q15 are Himanshi's.
+- Q3: blocklist webhook reasons meeting_booked, threat, wrong_number; blocklist rows can be keyed by free-mail email or phone;
+  reason shown in the drawer; push guard honours email and phone rows. Payload doc: `docs/features/blocklist-webhook.md`.
+- Q5: 393,918 companies got a niche tag copied from the old "List niche" (source `legacy_niche`, confidence 0.5); four niche
+  values added to the registry; the tagger overrides them and they never count toward "done".
+- Q7: the qualification to Industry rule works for any industry (`workflow_industry` in the save payload).
+- Q9: the People list, filters, exports and push selection have the Classification, State, Blocklist, Enriched, Enriched at and
+  Pipeline version filters, read from the person's company.
+
 ## 9. Field-name mapping (Clay standard name to data bank column)
 
 The endpoint `/api/internal/clay/save` accepts the left name and writes the right column. The direct function `rpc/clay_save_company` takes the right-hand column names only (plus the classification keys above).

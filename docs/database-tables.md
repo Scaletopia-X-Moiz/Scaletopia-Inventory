@@ -79,7 +79,7 @@ Additive tables for Saqlain's Phase 1 (see `docs/plans/2026-12-16-saqlain-phase1
 | `classification_values` | The allowed values for each field (slug, label, parent for sub-niche and services niche, local / non-local tag, aliases Clay may send). Seeded: Himanshi's 21 e-commerce niches, Saqlain's services map. Never called `niches` (that table belongs to the other system). |
 | `company_classifications` | One row per company, field and value, with `confidence`, `classified_at`, `source`, `pipeline_version`. Multi fields (niche) hold several rows. Filterable through an index on `(field_key, value, company_id)`. |
 | `company_page_text` | The scraped website text for a company (one row, up to about 16,000 characters) with `scraped_at`, scraped URLs and scraper. Kept out of `companies` so the hot table stays small. |
-| `client_blocklist` | Domains a client must never be prospected on, unique per client and domain. Filled by the Clients page CSV import, manual adds and the booked-meeting webhook. |
+| `client_blocklist` | What a client must never be prospected on: a domain, or (since 17 Dec) a free-mail email address or a phone number, each with a `reason` (meeting_booked, threat, wrong_number, imported, manual). Unique per client and domain, per client and email (domain-less rows), per client and phone (domain- and email-less rows). Filled by the Clients page CSV import, manual adds and the blocklist webhook (`docs/features/blocklist-webhook.md`). |
 
 New functions: `normalize_domain`, `normalize_state`, `is_free_mail_domain`, `clay_save_classification`,
 `clay_save_page_text`, `clay_lookup_company`, `blocklist_upsert`, `classification_include_ids`,
@@ -93,3 +93,17 @@ Round 2 (17 Dec 2026, `lib/data/clay-pipeline-v2.sql`, `lib/data/enriched-filter
 new functions `clay_save_company_profile` (the old `clay_save_company` body), `clay_missing_fields`, `clay_rule`,
 `company_pipeline_versions`; `clay_save_company` now also routes classification keys. `classification_fields`:
 "done" requires qualification, offering, buyer, niche, ownership, sales channel, revenue model; `sub_niche` is inactive.
+
+Round 3 (17 Dec 2026, Saqlain's answers):
+- `lib/data/legacy-niche-backfill.sql`: the old text column `companies.niche` ("List niche", left untouched) was copied into
+  `company_classifications` as niche tags with `source = 'legacy_niche'`, confidence 0.5. Four niche values were added to
+  `classification_values` (home_services, manufacturing, saas, pain_management_clinics). Legacy tags never count toward
+  "done" and the tagger replaces them.
+- `lib/data/answers-clay-functions.sql`: `clay_missing_fields`, `clay_save_classification`, `clay_save_company`,
+  `clay_lookup_company` replaced in place. `clay_rules.qualification_industry` is replaced by
+  `qualification_sets_industry` (which verdicts set Industry to the calling workflow's industry).
+- `lib/data/people-filters.sql`: new `person_classification_facets`; `people_matching_virtual_filters` and
+  `person_push_status_counts` patched with the classification, state, blocklist and enriched predicates, all read from the
+  person's linked company.
+- `lib/data/blocklist-reasons.sql`: `client_blocklist.phone`, `domain` nullable (check: at least one of domain, email,
+  phone), partial unique indexes for email and phone rows, `normalize_phone`, `blocklist_upsert` rewritten (same signature).
