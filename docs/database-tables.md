@@ -65,3 +65,23 @@ Known examples (non-exhaustive): `copies`, `copy_components`, `copy_metrics`,
 
 **Note:** `clients` is the one table both systems touch. Coordinate before
 changing its shape.
+
+### Classification, page text and blocklist (added 16 Dec 2026)
+
+Additive tables for Saqlain's Phase 1 (see `docs/plans/2026-12-16-saqlain-phase1-plan.md` and
+`docs/adr/0007-classification-store.md`). All have RLS on with no policies: only the service role
+(this app) can read or write them. SQL lives in `lib/data/classifications.sql` and
+`lib/data/client-blocklist.sql`.
+
+| Table | Used for |
+|-------|----------|
+| `classification_fields` | Registry of classification fields (industry, qualification, the e-commerce axes, category, niche, sub-niche): label, which industry it belongs to, multi-value or not, whether it counts toward "done". A new industry adds rows here, not columns. |
+| `classification_values` | The allowed values for each field (slug, label, parent for sub-niche and services niche, local / non-local tag, aliases Clay may send). Seeded: Himanshi's 21 e-commerce niches, Saqlain's services map. Never called `niches` (that table belongs to the other system). |
+| `company_classifications` | One row per company, field and value, with `confidence`, `classified_at`, `source`, `pipeline_version`. Multi fields (niche) hold several rows. Filterable through an index on `(field_key, value, company_id)`. |
+| `company_page_text` | The scraped website text for a company (one row, up to about 16,000 characters) with `scraped_at`, scraped URLs and scraper. Kept out of `companies` so the hot table stays small. |
+| `client_blocklist` | Domains a client must never be prospected on, unique per client and domain. Filled by the Clients page CSV import, manual adds and the booked-meeting webhook. |
+
+New functions: `normalize_domain`, `normalize_state`, `is_free_mail_domain`, `clay_save_classification`,
+`clay_save_page_text`, `clay_lookup_company`, `blocklist_upsert`, `classification_include_ids`,
+`classification_exclude_ids`, `company_classification_facets`. Patched in place (one block inserted
+after the open-tags predicate): `companies_matching_virtual_filters`, `company_push_status_counts`.
