@@ -165,12 +165,14 @@ interface TickOutcome {
 }
 
 /** Push guard (plan 1.6): every push for a client excludes that client's blocklisted companies and
- * their people. The people and company loaders read `blockClient` from the filters. */
+ * their people, and (Q3) people blocked by email or phone. The people and company loaders read
+ * `pushGuardClient` from the filters and drop matches in memory; it is separate from the list
+ * filter `blockClient` so a push does not force the slower SQL path. */
 async function withBlocklist(filters: unknown, clientId: string): Promise<Record<string, unknown>> {
   const base = filters as Record<string, unknown>;
   // A client with an empty blocklist keeps the plain (fast) path.
   const { count } = await getBlocklistSummary(clientId);
-  return count > 0 ? { ...base, blockClient: clientId } : base;
+  return count > 0 ? { ...base, pushGuardClient: clientId } : base;
 }
 
 /** Dispatches one tick to the right push-core function based on the job's

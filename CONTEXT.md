@@ -111,10 +111,17 @@ Qualification, Offering Model, Buyer Model, Ownership, Sales channel, Revenue mo
 list name, shown as **List niche**). See docs/adr/0007-classification-store.md.
 
 ### Blocklist
-Per client, the domains we must not prospect for that client (existing customers, booked meetings,
-imported do-not-contact lists). Stored in `client_blocklist`, filled from the Clients page, by CSV
-or by the booked-meeting webhook. The Companies list can hide a client's blocklisted companies and
-every push for that client skips them. Free-mail domains (gmail.com etc.) are never blocklisted.
+Per client, who we must not prospect for that client: domains (existing customers, booked meetings,
+imported do-not-contact lists), plus free-mail email addresses and phone numbers (wrong numbers).
+Each row has a reason: meeting booked, threat, wrong number, imported or manual. Stored in
+`client_blocklist`, filled from the Clients page, by CSV or by the blocklist webhook. The Companies and
+People lists can hide a client's blocklisted records and every push for that client skips them.
+Free-mail domains (gmail.com etc.) are never blocklisted as a domain; the address itself can be.
+
+### Legacy niche
+A niche tag copied from the old list name (`companies.niche`, **List niche**) with source
+`legacy_niche` and confidence 0.5. A starting point only: the niche tagger replaces it, and it does
+not count toward "done". The Niche classification filter matches it.
 
 ### Page text
 The scraped website text for a company (`company_page_text`), kept so a workflow can reuse it

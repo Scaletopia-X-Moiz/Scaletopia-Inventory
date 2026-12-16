@@ -10,6 +10,7 @@ import { PushJobFilterChip } from "@/components/shared/push-job-filter-chip";
 import { PushStatusFilterPopover } from "@/components/shared/push-status-filter-popover";
 import { parsePushStatusFilter, type PushStatusFilter } from "@/lib/data/push-status-filter";
 import { LastActivityFilterPopover } from "@/components/people/last-activity-filter-popover";
+import { ClassificationFilters } from "@/components/companies/classification-filters";
 import {
   LAST_ACTIVITY_PARAMS,
   parseLastActivityFilter,
@@ -143,6 +144,9 @@ export function PeopleFilterSlip({
         params.set("pushClient", next.clientId);
         params.set("pushPlatform", next.platform);
         params.set("pushStatus", next.status);
+        // Picking a client also hides that client's blocklisted people, unless a client is already
+        // chosen for the blocklist filter (it can be switched off in Blocklist).
+        if (!params.get("blockClient")) params.set("blockClient", next.clientId);
       } else {
         params.delete("pushClient");
         params.delete("pushPlatform");
@@ -211,6 +215,12 @@ export function PeopleFilterSlip({
     Boolean(searchParams.get("pushClient")) ||
     Boolean(searchParams.get("pushPlatform")) ||
     Boolean(searchParams.get("pushStatus")) ||
+    Boolean(searchParams.get("blockClient")) ||
+    Boolean(searchParams.get("enriched")) ||
+    Boolean(searchParams.get("enrichedFrom")) ||
+    Boolean(searchParams.get("enrichedTo")) ||
+    searchParams.getAll("pipelineVersion").length > 0 ||
+    Array.from(searchParams.keys()).some((k) => k.startsWith("cls.") || k === "clsconf" || k === "state" || k === "state_exclude") ||
     LAST_ACTIVITY_PARAMS.some((p) => Boolean(searchParams.get(p))) ||
     MULTI_PARAMS.some((p) => searchParams.getAll(p).length > 0 || searchParams.getAll(`${p}_exclude`).length > 0);
 
@@ -425,6 +435,7 @@ export function PeopleFilterSlip({
           onToggleExclude={(id) => toggleExclude("esp", id)}
         />
       </FilterPopover>
+      <ClassificationFilters clientOptions={clientOptions} entity="people" />
       <FilterPopover label="Has contact info" count={presenceCount}>
         <div className="flex flex-col gap-4">
           <SingleSelectGroup

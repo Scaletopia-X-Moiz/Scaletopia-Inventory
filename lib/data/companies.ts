@@ -88,6 +88,9 @@ export interface CompanyListFilters {
   /** Hide companies whose domain is on this client's blocklist (client uuid). Also set by the
    * push worker so pushes for a client never include its blocklisted companies. */
   blockClient?: string;
+  /** Push guard only (set by the push worker): skip blocklisted companies in memory (dropBlocked)
+   * without forcing the SQL path. */
+  pushGuardClient?: string;
   /** Pipeline status: enriched yes / no, enriched_at date range (YYYY-MM-DD, UTC, inclusive) and
    * pipeline_version values. SQL path only (lib/data/enriched-filters.sql). */
   enriched?: "yes" | "no";
@@ -1105,7 +1108,7 @@ export async function getCompaniesForEmailBison(
   const rows = await fetchFullFilteredCompanies(filters);
   // Push guard: filters.blockClient is the pushing client (set by the push worker); the SQL path
   // already hides blocklisted domains, this also covers www/case variants in the stored domain.
-  const { kept } = await dropBlocked(filters.blockClient, rows, (r) => [r.domain]);
+  const { kept } = await dropBlocked(filters.pushGuardClient ?? filters.blockClient, rows, (r) => [r.domain]);
   return kept.map((row) => ({
     id: row.id,
     displayName: row.brand_name || row.company_name,
@@ -1294,7 +1297,7 @@ export interface CompanyDetail {
     installedAppsCount: number | null;
   };
   /** Classification rows grouped by field, with registry labels. */
-  classifications: { field: string; label: string; values: { label: string; confidence: number | null; classifiedAt: string }[] }[];
+  classifications: { field: string; label: string; values: { label: string; confidence: number | null; classifiedAt: string; legacy: boolean }[] }[];
   pageText: { scrapedAt: string; chars: number | null; scraper: string | null } | null;
 }
 
@@ -1309,7 +1312,7 @@ export async function getCompanyDetail(id: string): Promise<CompanyDetail | null
   if (!data) return null;
 
   const [cls, vals, flds, pt] = await Promise.all([
-    supabaseAdmin.from("company_classifications").select("field_key,value,confidence,classified_at").eq("company_id", id),
+    supabaseAdmin.from("company_classifications").select("field_key,value,confidence,classified_at,source").eq("company_id", id),
     supabaseAdmin.from("classification_values").select("field_key,value,label"),
     supabaseAdmin.from("classification_fields").select("key,label,sort").order("sort"),
     supabaseAdmin.from("company_page_text").select("scraped_at,chars,scraper").eq("company_id", id).maybeSingle(),
@@ -1325,6 +1328,7 @@ export async function getCompanyDetail(id: string): Promise<CompanyDetail | null
           label: valueLabel.get(`${r.field_key}:${r.value}`) ?? (r.value as string),
           confidence: r.confidence == null ? null : Number(r.confidence),
           classifiedAt: r.classified_at as string,
+          legacy: r.source === "legacy_niche",
         })),
     }))
     .filter((f) => f.values.length > 0);

@@ -27,13 +27,30 @@ import {
 } from "@/lib/data/push-status-filter";
 import type { LastActivityFilter } from "@/lib/data/last-activity-filter";
 import { getPeopleLastActivity, resolveLastActivityIds } from "@/lib/data/ghl-activity";
+import { classificationRpcPayload, type ClassificationFilter } from "@/lib/data/classification-shared";
+import type { ClassificationFacets } from "@/lib/data/companies";
 
 export type SingleSelectFilter = "any" | "not_empty" | "empty";
 
 export interface PersonListFilters {
-  /** Push guard only (set by the push worker): skip people whose own or company domain is on this
-   * client's blocklist. Not a list filter; see lib/data/blocklist.ts dropBlocked. */
+  /** Blocklist filter: hide people blocked for this client (client uuid): their own or their company's
+   * domain, their email address or their phone is on the client's blocklist. SQL path only
+   * (lib/data/people-filters.sql), the same URL param as the Companies page. */
   blockClient?: string;
+  /** Push guard only (set by the push worker): skip blocklisted people in memory (lib/data/blocklist.ts
+   * dropBlocked) without forcing the SQL path. */
+  pushGuardClient?: string;
+  /** Classification filters on the person's linked company (field -> include / exclude, optional min
+   * confidence). Same shape and URL params (cls.<field>) as the Companies page. */
+  classification?: ClassificationFilter;
+  /** US state include / exclude of the linked company, two-letter codes (normalize_state). */
+  state?: IncludeExclude;
+  /** Pipeline status of the linked company: enriched yes / no, enriched_at range (YYYY-MM-DD, UTC,
+   * inclusive) and pipeline_version values. SQL path only. */
+  enriched?: "yes" | "no";
+  enrichedFrom?: string;
+  enrichedTo?: string;
+  pipelineVersion?: string[];
   search?: string;
   niche?: IncludeExclude;
   source?: IncludeExclude;
@@ -350,7 +367,15 @@ export function needsMatchingRpc(filters: PersonListFilters): boolean {
   return (
     isFilterSetActive(filters.virtualFilters) ||
     !!filters.pushStatus ||
-    isMxProviderFilterActive(filters.mxProvider)
+    isMxProviderFilterActive(filters.mxProvider) ||
+    // Q9: every one of these reads the linked company, so it can only be evaluated in SQL.
+    filters.classification != null ||
+    filters.blockClient != null ||
+    filters.enriched != null ||
+    filters.enrichedFrom != null ||
+    filters.enrichedTo != null ||
+    (filters.pipelineVersion?.length ?? 0) > 0 ||
+    (filters.state != null && (filters.state.include.length > 0 || filters.state.exclude.length > 0))
   );
 }
 
@@ -1057,7 +1082,12 @@ export async function getPeopleForGhl(
   options: FullRowOptions = {}
 ): Promise<GhlPushCandidate[]> {
   const all = await fetchFullFilteredPeople(filters, options);
-  const { kept: rows } = await dropBlocked(filters.blockClient, all, (r) => [r.domain, r.companies?.domain]);
+  const { kept: rows } = await dropBlocked(
+    filters.pushGuardClient ?? filters.blockClient,
+    all,
+    (r) => [r.domain, r.companies?.domain],
+    (r) => ({ email: r.email, phone: r.phone })
+  );
   return rows.map((row) => ({
     id: row.id,
     displayName: row.full_name,
@@ -1168,7 +1198,12 @@ export async function getPeopleForEmailBison(
   options: FullRowOptions = {}
 ): Promise<EmailBisonPushCandidate[]> {
   const all = await fetchFullFilteredPeople(filters, options);
-  const { kept: rows } = await dropBlocked(filters.blockClient, all, (r) => [r.domain, r.companies?.domain]);
+  const { kept: rows } = await dropBlocked(
+    filters.pushGuardClient ?? filters.blockClient,
+    all,
+    (r) => [r.domain, r.companies?.domain],
+    (r) => ({ email: r.email, phone: r.phone })
+  );
   return rows.map(toEmailBisonPushCandidate);
 }
 
@@ -1317,7 +1352,28 @@ export function toFilterOptionsRpcPayload(filters: PersonListFilters): Record<st
     openTags: filters.openTags ?? { include: [], exclude: [] },
     virtualFilters: filters.virtualFilters ?? { combinator: "and", groups: [] },
     pushStatus: pushStatusRpcPayload(filters.pushStatus),
+    ...(filters.classification ? { classification: classificationRpcPayload(filters.classification) } : {}),
+    ...(filters.blockClient ? { blockClient: filters.blockClient } : {}),
+    ...(filters.enriched ? { enriched: filters.enriched } : {}),
+    ...(filters.enrichedFrom ? { enrichedFrom: filters.enrichedFrom } : {}),
+    ...(filters.enrichedTo ? { enrichedTo: filters.enrichedTo } : {}),
+    ...(filters.pipelineVersion?.length ? { pipelineVersion: filters.pipelineVersion } : {}),
+    ...(filters.state && (filters.state.include.length || filters.state.exclude.length) ? { state: filters.state } : {}),
   };
+}
+
+/** Per-field classification facet counts for the People filters: people (not companies) per value,
+ * narrowed by every other active filter. Backed by person_classification_facets
+ * (lib/data/people-filters.sql). */
+export async function getPersonClassificationFacets(filters: PersonListFilters): Promise<ClassificationFacets> {
+  const payload = toFilterOptionsRpcPayload(filters);
+  const nothingActive = JSON.stringify(payload) === JSON.stringify(toFilterOptionsRpcPayload({}));
+  const { data, error } = await supabaseAdmin.rpc("person_classification_facets", {
+    filters: payload,
+    p_all: nothingActive,
+  });
+  if (error) throw error;
+  return data as ClassificationFacets;
 }
 
 function sortByCountDesc(a: { count: number }, b: { count: number }): number {

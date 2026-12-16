@@ -183,7 +183,7 @@ export async function importBlocklistAction(
 
 export async function addBlocklistAction(clientId: string, value: string): Promise<BlocklistUpsertResult | { error: string }> {
   const admin = await requireAdminOrDev();
-  const kind = value.includes("@") ? "email" : "domain";
+  const kind = value.includes("@") ? "email" : /^[+()\d\s.-]{7,}$/.test(value.trim()) ? "phone" : "domain";
   try {
     const result = await upsertBlocklist(clientId, [{ [kind]: value.trim() }], {
       reason: "manual",

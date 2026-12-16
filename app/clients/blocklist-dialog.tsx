@@ -16,8 +16,18 @@ function summarize(r: { added: number; existing: number; skipped_freemail: numbe
   return `Added ${r.added}, already there ${r.existing}, skipped free-mail ${r.skipped_freemail}, invalid ${r.invalid}.`;
 }
 
+/** Why a row is on the blocklist (client_blocklist.reason). */
+const REASON_LABELS: Record<string, string> = {
+  meeting_booked: "Meeting booked",
+  threat: "Threat",
+  wrong_number: "Wrong number",
+  imported: "Imported",
+  manual: "Manual",
+  contacted: "Contacted",
+};
+
 /** Per-client blocklist drawer: count, search, add one, remove one, CSV import with a column
- * picker (domain, website or email). */
+ * picker (domain, website or email). Rows show their key (domain, email or phone) and reason. */
 export function BlocklistDialog({ clientId, clientName }: { clientId: string; clientName: string }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<BlocklistView | null>(null);
@@ -98,9 +108,9 @@ export function BlocklistDialog({ clientId, clientName }: { clientId: string; cl
             <div>
               <Dialog.Title className="text-sm font-semibold text-ink">Blocklist for {clientName}</Dialog.Title>
               <Dialog.Description className="mt-0.5 text-xs text-ink-soft">
-                {view ? `${view.count} domains` : "Loading"}
+                {view ? `${view.count} entries` : "Loading"}
                 {view?.lastAdded ? `, last added ${new Date(view.lastAdded).toLocaleDateString()}` : ""}. Blocked
-                domains can be hidden on the Companies page and are skipped when pushing for this client.
+                domains, emails and phone numbers can be hidden on the Companies and People pages and are skipped when pushing for this client.
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -115,7 +125,7 @@ export function BlocklistDialog({ clientId, clientName }: { clientId: string; cl
               value={addValue}
               onChange={(e) => setAddValue(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && add()}
-              placeholder="Add a domain or email"
+              placeholder="Add a domain, email or phone"
               className="min-w-0 flex-1 rounded-md border border-rule bg-transparent px-2 py-1.5 text-xs"
             />
             <button type="button" onClick={add} disabled={isPending} className="rounded-md bg-ink px-3 py-1.5 text-xs text-card disabled:opacity-50">
@@ -160,7 +170,7 @@ export function BlocklistDialog({ clientId, clientName }: { clientId: string; cl
               setSearch(e.target.value);
               refresh(e.target.value);
             }}
-            placeholder="Search domains"
+            placeholder="Search domains, emails, phones"
             className="mb-2 rounded-md border border-rule bg-transparent px-2 py-1.5 text-xs"
           />
           <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-rule">
@@ -169,8 +179,11 @@ export function BlocklistDialog({ clientId, clientName }: { clientId: string; cl
               <tbody>
                 {(view?.rows ?? []).map((r) => (
                   <tr key={r.id} className="border-b border-rule/60 last:border-0">
-                    <td className="px-3 py-1.5 text-ink">{r.domain}</td>
-                    <td className="px-3 py-1.5 text-ink-mute">{r.reason}</td>
+                    <td className="px-3 py-1.5 text-ink">
+                      {r.domain ?? r.email ?? r.phone}
+                      {!r.domain && <span className="ml-1 text-ink-mute">({r.email ? "email" : "phone"})</span>}
+                    </td>
+                    <td className="px-3 py-1.5 text-ink-mute">{REASON_LABELS[r.reason] ?? r.reason}</td>
                     <td className="px-3 py-1.5 text-ink-mute">{new Date(r.addedAt).toLocaleDateString()}</td>
                     <td className="px-3 py-1.5 text-right">
                       <button type="button" onClick={() => remove(r.id)} className="text-ink-soft underline">
