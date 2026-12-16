@@ -10,6 +10,13 @@ import {
 import { logActivity } from "@/lib/activity/log";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { syncClientsFromAirtable } from "@/lib/clients/location-sync";
+import {
+  getBlocklistSummary,
+  listBlocklist,
+  removeBlocklistRow,
+  upsertBlocklist,
+  type BlocklistUpsertResult,
+} from "@/lib/data/blocklist";
 
 export type ClientCredentialField = keyof UpdateClientCredentialsInput;
 
@@ -140,4 +147,63 @@ export async function syncClientsFromAirtableAction(): Promise<SyncFromAirtableS
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Sync failed." };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Client blocklist (plan 1.6). Writes go through lib/data/blocklist.ts, the one write path.
+
+export interface BlocklistView {
+  count: number;
+  lastAdded: string | null;
+  rows: Awaited<ReturnType<typeof listBlocklist>>;
+}
+
+export async function getBlocklistAction(clientId: string, search = ""): Promise<BlocklistView> {
+  await requireAdminOrDev();
+  const [summary, rows] = await Promise.all([getBlocklistSummary(clientId), listBlocklist(clientId, search)]);
+  return { ...summary, rows };
+}
+
+export async function importBlocklistAction(
+  clientId: string,
+  kind: "domain" | "website" | "email",
+  values: string[]
+): Promise<BlocklistUpsertResult | { error: string }> {
+  const admin = await requireAdminOrDev();
+  const rows = values.map((v) => v.trim()).filter(Boolean).map((v) => ({ [kind]: v }));
+  if (rows.length === 0) return { error: "No values to import." };
+  try {
+    const result = await upsertBlocklist(clientId, rows, { reason: "imported", source: "csv", addedBy: admin.email });
+    await logActivity("blocklist.import", { clientId, ...result }, admin);
+    return result;
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Import failed." };
+  }
+}
+
+export async function addBlocklistAction(clientId: string, value: string): Promise<BlocklistUpsertResult | { error: string }> {
+  const admin = await requireAdminOrDev();
+  const kind = value.includes("@") ? "email" : "domain";
+  try {
+    const result = await upsertBlocklist(clientId, [{ [kind]: value.trim() }], {
+      reason: "manual",
+      source: "manual",
+      addedBy: admin.email,
+    });
+    await logActivity("blocklist.add", { clientId, ...result }, admin);
+    return result;
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Add failed." };
+  }
+}
+
+export async function removeBlocklistAction(clientId: string, id: string): Promise<{ error?: string }> {
+  const admin = await requireAdminOrDev();
+  try {
+    await removeBlocklistRow(clientId, id);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Remove failed." };
+  }
+  await logActivity("blocklist.remove", { clientId, id }, admin);
+  return {};
 }

@@ -176,6 +176,55 @@ export default async function CompanyDetailPage({
             </Card>
           </div>
 
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="hover-lift md:col-span-2">
+              <CardHeader>
+                <CardTitle>Enrichment</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col">
+                <RecordField label="Enriched">{company.enriched ? "Yes" : "No"}</RecordField>
+                <RecordField label="Enriched at">
+                  {company.enrichedAt ? new Date(company.enrichedAt).toLocaleString() : "—"}
+                </RecordField>
+                <RecordField label="Pipeline version">{company.pipelineVersion ?? "—"}</RecordField>
+                <RecordField label="Page text">
+                  {company.pageText
+                    ? `${company.pageText.chars ?? 0} characters, scraped ${new Date(company.pageText.scrapedAt).toLocaleDateString()}`
+                    : "—"}
+                </RecordField>
+                {company.classifications.length === 0 && (
+                  <RecordField label="Classifications">None yet</RecordField>
+                )}
+                {company.classifications.map((f) => (
+                  <RecordField key={f.field} label={f.label}>
+                    {f.values
+                      .map((v) => (v.confidence == null ? v.label : `${v.label} (${v.confidence})`))
+                      .join(", ")}
+                  </RecordField>
+                ))}
+              </CardContent>
+            </Card>
+            <Card className="hover-lift md:col-span-2">
+              <CardHeader>
+                <CardTitle>Profile extras</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col">
+                <RecordField label="Categories">{company.profile.categories.join(", ") || "—"}</RecordField>
+                <RecordField label="Products and services">{company.profile.productsServices ?? "—"}</RecordField>
+                <RecordField label="Other emails">{company.profile.extraEmails.join(", ") || "—"}</RecordField>
+                <RecordField label="Facebook">{company.profile.facebookUrl ?? "—"}</RecordField>
+                <RecordField label="Instagram">{company.profile.instagramUrl ?? "—"}</RecordField>
+                <RecordField label="Twitter">{company.profile.twitterUrl ?? "—"}</RecordField>
+                <RecordField label="Est. monthly sales">{company.profile.estimatedMonthlySales?.toLocaleString("en-US") ?? "—"}</RecordField>
+                <RecordField label="Est. yearly sales">{company.profile.estimatedYearlySales?.toLocaleString("en-US") ?? "—"}</RecordField>
+                <RecordField label="Monthly visits">{company.profile.monthlyVisits?.toLocaleString("en-US") ?? "—"}</RecordField>
+                <RecordField label="Installed apps">
+                  {company.profile.installedAppsCount != null ? `${company.profile.installedAppsCount} apps` : "—"}
+                </RecordField>
+              </CardContent>
+            </Card>
+          </div>
+
           <section className="flex flex-col gap-2 animate-in animate-in-stagger-4">
             <h2 className="text-sm font-semibold text-ink">Enrichment data</h2>
             <EnrichmentList data={company.customData} fieldTypes={enrichmentFieldTypes} />

@@ -12,6 +12,7 @@ import {
   type CreateClientState,
   type SyncFromAirtableState,
 } from "./actions";
+import { BlocklistDialog } from "./blocklist-dialog";
 
 type TextField = Exclude<ClientCredentialField, "isActive">;
 
@@ -343,6 +344,7 @@ export function ClientsView({ clients }: { clients: ClientRow[] }) {
                 </th>
               ))}
               <th className="px-4 py-3 font-medium">Status</th>
+              <th className="px-4 py-3 font-medium">Blocklist</th>
             </tr>
           </thead>
           <tbody>
@@ -364,6 +366,9 @@ export function ClientsView({ clients }: { clients: ClientRow[] }) {
                 ))}
                 <td className="px-4 py-3">
                   <ActiveToggle clientId={client.id} initialValue={client.isActive} />
+                </td>
+                <td className="px-4 py-3">
+                  <BlocklistDialog clientId={client.id} clientName={client.name} />
                 </td>
               </tr>
             ))}

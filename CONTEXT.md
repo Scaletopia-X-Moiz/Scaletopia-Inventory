@@ -100,3 +100,22 @@ For filtering purposes, an enrichment value counts as empty when it is `null`,
 Clay template** (`"{{ ... }}"`). "is empty" / "is not empty" operators and the
 value picker all use this normalized definition, so placeholder junk never reads
 as real data.
+
+### Classification
+A structured, filterable fact about a company, stored once and shared by every client: Industry,
+Qualification, Offering Model, Buyer Model, Ownership, Sales channel, Revenue model, Category, Niche
+(several allowed), Sub-niche. Each value carries a confidence and a classified date. Lives in
+`company_classifications`, with the allowed fields and values in `classification_fields` and
+`classification_values` (the **Classification field** registry). Not the same as the old
+`companies.industry` (provider text, shown as **Source industry**) or `companies.niche` (one old
+list name, shown as **List niche**). See docs/adr/0007-classification-store.md.
+
+### Blocklist
+Per client, the domains we must not prospect for that client (existing customers, booked meetings,
+imported do-not-contact lists). Stored in `client_blocklist`, filled from the Clients page, by CSV
+or by the booked-meeting webhook. The Companies list can hide a client's blocklisted companies and
+every push for that client skips them. Free-mail domains (gmail.com etc.) are never blocklisted.
+
+### Page text
+The scraped website text for a company (`company_page_text`), kept so a workflow can reuse it
+instead of scraping again. Stored with the date it was scraped.

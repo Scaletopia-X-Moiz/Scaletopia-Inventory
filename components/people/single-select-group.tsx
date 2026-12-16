@@ -12,16 +12,18 @@ export function SingleSelectGroup({
   title,
   value,
   onChange,
+  options = OPTIONS,
 }: {
   title: string;
   value: string;
   onChange: (id: string) => void;
+  options?: { id: string; label: string }[];
 }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs font-medium text-ink-soft">{title}</p>
       <div className="flex flex-wrap gap-1.5">
-        {OPTIONS.map((option) => {
+        {options.map((option) => {
           const active = value === option.id;
           return (
             <button
