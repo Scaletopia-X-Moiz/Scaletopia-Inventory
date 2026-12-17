@@ -8,10 +8,13 @@ export function FilterPopover({
   label,
   count,
   children,
+  contentClassName,
 }: {
   label: string;
   count: number;
   children: React.ReactNode;
+  /** Overrides the default w-72 width of the dropdown. */
+  contentClassName?: string;
 }) {
   const active = count > 0;
 
@@ -37,7 +40,10 @@ export function FilterPopover({
           align="start"
           sideOffset={6}
           collisionPadding={12}
-          className="z-30 max-h-[min(24rem,var(--radix-popover-content-available-height))] w-72 overflow-y-auto overscroll-contain rounded-lg border border-rule bg-card p-4 shadow-lg"
+          className={cn(
+            "z-30 max-h-[min(24rem,var(--radix-popover-content-available-height))] w-72 overflow-y-auto overscroll-contain rounded-lg border border-rule bg-card p-4 shadow-lg",
+            contentClassName
+          )}
         >
           {children}
         </Popover.Content>

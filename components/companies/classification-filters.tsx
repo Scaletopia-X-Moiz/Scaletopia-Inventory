@@ -97,8 +97,12 @@ export function ClassificationFilters({
 
   return (
     <>
-      <FilterPopover label="Classification" count={classificationCount + (searchParams.get(CLS_CONF_PARAM) ? 1 : 0)}>
-        <div className="flex max-h-[60vh] w-[360px] flex-col gap-4 overflow-y-auto pr-1">
+      <FilterPopover
+        label="Classification"
+        count={classificationCount + (searchParams.get(CLS_CONF_PARAM) ? 1 : 0)}
+        contentClassName="w-[min(400px,calc(100vw-24px))] max-h-[min(36rem,var(--radix-popover-content-available-height))]"
+      >
+        <div className="flex w-full flex-col gap-4 overflow-y-auto pr-1">
           {registry.map((f) => {
             const param = CLS_PARAM_PREFIX + f.key;
             return (
