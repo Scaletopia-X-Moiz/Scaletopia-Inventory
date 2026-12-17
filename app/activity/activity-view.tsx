@@ -21,6 +21,8 @@ const ACTION_LABELS: Record<string, string> = {
   "verify.reverify": "Reverified (bulk)",
   "verify.reverify_one": "Reverified record",
   "companies.clean_names": "Cleaned names (bulk)",
+  "companies.delete": "Deleted companies",
+  "people.delete": "Deleted people",
   "user.invite": "Invited user",
   "user.invite_accepted": "Accepted invite",
   "user.role_change": "Changed role",
@@ -72,6 +74,10 @@ function summarize(action: string, d: Record<string, unknown>): string {
       break;
     case "companies.clean_names":
       push(`${d.cleaned ?? 0} cleaned · ${d.skipped ?? 0} skipped · ${d.errors ?? 0} errors`);
+      break;
+    case "companies.delete":
+    case "people.delete":
+      push(`${d.companies ?? 0} companies � ${d.people ?? 0} people`);
       break;
     case "user.invite":
       push(d.email);

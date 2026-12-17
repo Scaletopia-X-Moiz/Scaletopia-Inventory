@@ -12,6 +12,7 @@ import { VirtualColumnsBar } from "@/components/companies/virtual-columns-bar";
 import { useVirtualColumnsState } from "@/components/companies/use-virtual-columns";
 import { Pagination } from "@/components/companies/pagination";
 import { ExportButton } from "@/components/people/export-button";
+import { DeleteRecordsButton } from "@/components/shared/delete-records-button";
 import { PushToClayButton } from "@/components/people/push-to-clay-button";
 import { PushToGhlButton } from "@/components/people/push-to-ghl-button";
 import { RefreshGhlActivityButton } from "@/components/people/refresh-ghl-activity-button";
@@ -216,6 +217,15 @@ export function PeopleResultsClient({ clientOptions }: { clientOptions: ClientOp
           )}
         </div>
         <div className="flex items-center gap-2">
+          <DeleteRecordsButton
+            kind="people"
+            ids={selectedIdList}
+            onDeleted={() => {
+              cache.clear();
+              clearSelection();
+              load();
+            }}
+          />
           <ReverifyFilteredButton
             endpoint="/api/people/reverify"
             paramsStr={paramsStr}

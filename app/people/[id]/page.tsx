@@ -13,6 +13,7 @@ import { ReverifyEmail } from "@/components/shared/reverify-email";
 import { ReverifyPhone } from "@/components/shared/reverify-phone";
 import { LastActivityCard } from "@/components/people/ghl-activity";
 import { LinkedCompanyCard } from "@/components/people/linked-company-card";
+import { DeleteRecordPageButton } from "@/components/shared/delete-record-page-button";
 
 export const dynamic = "force-dynamic";
 
@@ -45,11 +46,18 @@ export default async function PersonDetailPage({
             &larr; Back to people
           </Link>
 
-          <div>
-            <h1 className="text-2xl font-semibold text-ink">
-              {person.fullName ?? "Unnamed person"}
-            </h1>
-            {person.jobTitle && <p className="text-sm text-ink-soft">{person.jobTitle}</p>}
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-semibold text-ink">
+                {person.fullName ?? "Unnamed person"}
+              </h1>
+              {person.jobTitle && <p className="text-sm text-ink-soft">{person.jobTitle}</p>}
+            </div>
+            <DeleteRecordPageButton
+              kind="people"
+              id={person.id}
+              label={person.fullName ?? "this person"}
+            />
           </div>
 
           <Card>
