@@ -5,7 +5,10 @@ import { useSearchParams } from "next/navigation";
 import { AlertDialog } from "radix-ui";
 import type { CompanyListResult } from "@/lib/data/companies";
 import { virtualColumnIdentity } from "@/lib/data/virtual-columns";
-import { CompaniesTable } from "@/components/companies/companies-table";
+import { CompaniesTable, type CompaniesTableSelection } from "@/components/companies/companies-table";
+import { DeleteRecordsButton } from "@/components/shared/delete-records-button";
+import { useSession } from "@/components/dashboard/session-context";
+import { X } from "lucide-react";
 import { VirtualColumnsBar } from "@/components/companies/virtual-columns-bar";
 import { useVirtualColumnsState } from "@/components/companies/use-virtual-columns";
 import { Pagination } from "@/components/companies/pagination";
@@ -64,6 +67,56 @@ export function CompaniesResultsClient() {
   useEffect(() => {
     load();
     return () => abortRef.current?.abort();
+  }, [load]);
+
+  // Row selection feeds Delete only, so it exists for admin / dev users only. Scoped to the filter (paging keeps
+  // ticked rows, any other filter change drops them), the same rule the People list uses.
+  const session = useSession();
+  const canDelete = session?.role === "admin" || session?.role === "dev";
+  const filterKey = useMemo(() => {
+    const params = new URLSearchParams(paramsStr);
+    params.delete("page");
+    params.sort();
+    return params.toString();
+  }, [paramsStr]);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [selectionFilterKey, setSelectionFilterKey] = useState(filterKey);
+  if (selectionFilterKey !== filterKey) {
+    setSelectionFilterKey(filterKey);
+    setSelectedIds(new Set());
+  }
+  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+  const pageRows = result?.rows;
+  const selection = useMemo<CompaniesTableSelection | undefined>(
+    () =>
+      canDelete
+        ? {
+            selectedIds,
+            toggleRow: (id, selected) =>
+              setSelectedIds((prev) => {
+                const next = new Set(prev);
+                if (selected) next.add(id);
+                else next.delete(id);
+                return next;
+              }),
+            togglePage: (selected) =>
+              setSelectedIds((prev) => {
+                const next = new Set(prev);
+                for (const row of pageRows ?? []) {
+                  if (selected) next.add(row.id);
+                  else next.delete(row.id);
+                }
+                return next;
+              }),
+          }
+        : undefined,
+    [canDelete, selectedIds, pageRows]
+  );
+  const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
+  const handleDeleted = useCallback(() => {
+    cache.clear();
+    setSelectedIds(new Set());
+    load();
   }, [load]);
 
   const {
@@ -143,10 +196,27 @@ export function CompaniesResultsClient() {
   return (
     <>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold text-ink">
-          {result.total.toLocaleString("en-US")} companies
-        </h2>
+        <div className="flex items-baseline gap-3">
+          <h2 className="text-sm font-semibold text-ink">
+            {result.total.toLocaleString("en-US")} companies
+          </h2>
+          {selectedIdList.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-soft">
+              {selectedIdList.length.toLocaleString("en-US")} selected
+              <button
+                type="button"
+                onClick={clearSelection}
+                className="inline-flex items-center gap-0.5 rounded text-ink-mute transition-smooth hover:text-ink focus-visible:ring-2 focus-visible:ring-stamp/50"
+                aria-label="Clear selection"
+              >
+                <X size={12} />
+                Clear
+              </button>
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-2">
+          <DeleteRecordsButton kind="companies" ids={selectedIdList} onDeleted={handleDeleted} />
           <ReverifyFilteredButton
             endpoint="/api/companies/reverify"
             paramsStr={paramsStr}
@@ -184,7 +254,7 @@ export function CompaniesResultsClient() {
         selfEntity="company"
       />
 
-      <CompaniesTable rows={result.rows} virtualColumns={virtualColumns} />
+      <CompaniesTable rows={result.rows} virtualColumns={virtualColumns} selection={selection} />
 
       <Pagination
         page={result.page}

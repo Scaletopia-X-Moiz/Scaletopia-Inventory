@@ -3,8 +3,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-/** The Clay data bank check. Header `x-clay-key`. Body {domain, include_page_text?}. Returns
- * {found, id, enriched, classifications: {field: [{value, confidence, classified_at}]},
+/** The Clay data bank check (replaces the direct select of domain, custom_data). Header `x-clay-key`. Body {domain, include_page_text?}. Returns
+ * {found, id, domain, custom_data, enriched, classifications: {field: [{value, confidence, classified_at}]},
  * page_text_present, scraped_at, page_text?}. */
 export async function POST(request: Request): Promise<Response> {
   const denied = requireClayKey(request);

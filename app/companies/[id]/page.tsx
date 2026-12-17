@@ -13,6 +13,7 @@ import { QualityBadge } from "@/components/companies/quality-badge";
 import { EnrichmentList } from "@/components/companies/enrichment-list";
 import { ReverifyEmail } from "@/components/shared/reverify-email";
 import { ReverifyPhone } from "@/components/shared/reverify-phone";
+import { DeleteRecordPageButton } from "@/components/shared/delete-record-page-button";
 
 export const dynamic = "force-dynamic";
 
@@ -88,7 +89,14 @@ export default async function CompanyDetailPage({
                 </div>
               )}
             </div>
-            <QualityBadge tier={company.qualityTier} />
+            <div className="flex items-center gap-3">
+              <QualityBadge tier={company.qualityTier} />
+              <DeleteRecordPageButton
+                kind="companies"
+                id={company.id}
+                label={company.companyName ?? "this company"}
+              />
+            </div>
           </div>
 
           {company.description && (
