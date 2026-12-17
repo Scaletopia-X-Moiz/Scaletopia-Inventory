@@ -77,7 +77,7 @@ function summarize(action: string, d: Record<string, unknown>): string {
       break;
     case "companies.delete":
     case "people.delete":
-      push(`${d.companies ?? 0} companies · ${d.people ?? 0} people`);
+      push(`${d.companies ?? 0} companies Â· ${d.people ?? 0} people`);
       break;
     case "user.invite":
       push(d.email);
